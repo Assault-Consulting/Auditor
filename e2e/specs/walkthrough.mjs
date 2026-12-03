@@ -28,6 +28,16 @@ const waitText = async (re, timeout = 30_000) => {
 describe("Palimpsests Auditor — the guide's main path", () => {
   before(async () => {
     begin("Auditor end-to-end walkthrough");
+    // The session can begin before the window has loaded the application:
+    // on Windows the first document is about:blank, whose storage is
+    // closed. Wait for the application's own page first.
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () => document.readyState === "complete" && location.href !== "about:blank" && !!document.querySelector("#root *"),
+        ),
+      { timeout: 60_000, timeoutMsg: "the application's page did not load" },
+    );
     // English, whatever the runner's system language is.
     await browser.execute(() => {
       localStorage.setItem("auditor.locale", "en");
