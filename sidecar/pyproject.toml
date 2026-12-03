@@ -50,12 +50,18 @@ dependencies = [
     # KEY_SHRED's note (R4); `__all__` on every channel module. Taken after
     # the suite ran green against the 0.15.0 wheel.
     #
+    # 0.16.0: verify_statement takes the head from the reader (R18); the
+    # report's fixed sentences named, NOTES / HEALTH_BASES and note_id /
+    # basis_id (R19); profile r10's keyed payload digest, read back through
+    # decode_payload_digest (provisional until 1.0). Taken after the suite
+    # ran green against the 0.16.0 wheel.
+    #
     # 0.12.0, measured here for the record, on 1M records: opening a
     # session cost 21.6 s / 2.0 GB before the first answer
     # (scripts/bench_seam.py, C-10b(a)); 0.13 is what lets C-10b(b) fix it.
     # [scitt] (cbor2, cryptography): E-06 verifies SCITT Signed Statements
     # through the package (channel 8); without it they cannot be checked.
-    "palimpsests[pala,scitt]>=0.15,<0.16",
+    "palimpsests[pala,scitt]>=0.16,<0.17",
 ]
 
 [project.optional-dependencies]
@@ -94,7 +100,7 @@ keyring = [
 # anchor source works without them, and a pkcs11 source configured without
 # the extra reports "error" for its own link rather than failing the check.
 pkcs11 = [
-    "palimpsests[pkcs11]>=0.15,<0.16",
+    "palimpsests[pkcs11]>=0.16,<0.17",
     "keyring>=25.0",
 ]
 

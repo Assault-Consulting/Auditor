@@ -55,11 +55,14 @@ status and what it unblocks.
 | R11 — anchor file named, not pathed, in report `/2` and bundle | **0.15.0** | E-01; T6 holds for what leaves |
 | R12 — `assemble_bundle(reader=…)`; a bundle is for a selection | **0.15.0** | E-01 (with a bound) |
 | R13 — the bundle reads time claims through `HEADER_FIELDS` | **0.15.0** | — |
-| **0.15.0 — released 22 Nov 2026** (profile r9) | ✓ pinned `>=0.15,<0.16` | C-18, stage 2, Phase 4 |
+| **0.15.0 — released 22 Nov 2026** (profile r9) | ✓ was pinned `>=0.15,<0.16` | C-18, stage 2, Phase 4 |
 | Profile r8 — the writer's own `WRITER_OPEN` (13) / `WRITER_CLOSE` (12); advisory `boot_ended_without_close` | **0.15.0** | T18 ✓ |
 | `EVT_SOURCE` 2 `derived-from-telemetry` (r7); digests over RFC 8785 | **0.15.0** | T19 ✓, T20 ✓ |
 | R15 `build_report(health=True)` · R16 `SegmentCheck.declared_*` · R17 `TailingReader` (channel 9, provisional) | **0.15.0** | E-04, segment panel, F15 |
 | Profile r9 — `REPORTS_REFUSED` (14), advisory `reports_refused`; `decode_shred` (R4) | **0.15.0** | card ✓, advisory ✓ |
+| **0.16.0 — released 30 Nov 2026** (profile r10) | ✓ pinned `>=0.16,<0.17` | R18, R19, payload digest |
+| R18 `verify_statement(reader=…)` · R19 `NOTES` / `HEALTH_BASES`, `note_id` / `basis_id` | **0.16.0** | E-06 ✓, fixed sentences ✓ |
+| Profile r10 — keyed payload digest; `decode_payload_digest` (provisional) | **0.16.0** | record card ✓ |
 
 ## Phases
 
@@ -99,14 +102,14 @@ interactive is the live desktop check below, not yet done.
 | Phase 5 | ~~Watch mode~~ (✓ 23 Nov 2026, F15 — channel 9, provisional); the one write (oversight disposition, behind its own ADR); Rekor and TSA anchors (network, air-gap first); ~~segment sequences~~ (✓ 18 Nov 2026, §22.1); signed installers; ~~`uk` pass~~ → the language system, L-01…L-05 below. **Watch mode (F15)** runs `TailingReader` (channel 9, provisional, R17) — the pin holds the minor; a watch stops itself at 250,000 records (memory, measured) | — | — |
 
 **Next, in order:** the live desktop check on the Windows installer (F-01,
-the user's); R18 and R19 to Palimpsests; then what is left open:
+the user's); then what is left open:
 the screen-reader pass (UX-REVIEW).
 Done 25 Nov 2026: the language system (L-01…L-05); H3, closing a file;
 1.3.1, the last sub-parts made headings; the user guide
 (`docs/USER-GUIDE.md`); E-08, anchor profiles from the window, kept
 between starts (found while writing the guide: before it, question two
 could not be checked from the window at all); E-03's warnings against
-origin events.
+origin events; Palimpsests 0.16 (R18, R19, the payload digest of r10).
 
 **Phase 5 decisions (24 Nov 2026):**
 - *The one write* (an operator's OVERSIGHT_ACK) — **deferred** until someone

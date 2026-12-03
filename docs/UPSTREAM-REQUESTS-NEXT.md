@@ -145,7 +145,14 @@ C-18.
   and `snapshot()` cost goes back upstream; that is the point of building
   it.
 
-## R18 — `verify_statement` taking the head from the reader — **small**
+## R18 — `verify_statement` taking the head from the reader — **small** — ✓ answered
+
+**Answered 26 Nov 2026** (Palimpsests #416), released in **0.16.0** (30 Nov).
+`verify_statement(message, key, reader=reader)` takes the head at the
+statement's `last_seq`, after the signature and the range are judged. A
+shorter chain is `chain_too_short`, and `StatementCheck.head_seq` says where
+the head was compared. Auditor uses it from its pin `>=0.16,<0.17`; the
+payload read in `check_statement` is gone.
 
 24 November 2026, from E-06.
 
@@ -168,7 +175,17 @@ payload's `last_seq` from the reader (refusing `chain_too_short` when the
 chain is shorter, as the v3 root already does). The result could carry the
 seq it compared at. Then the seam reads nothing.
 
-## R19 — the package's fixed sentences, named — **small**
+## R19 — the package's fixed sentences, named — **small** — ✓ answered
+
+**Answered 26 Nov 2026** (Palimpsests #416), released in **0.16.0** (30 Nov).
+- `NOTES` and `HEALTH_BASES` are exported from `palimpsests.audit.report`.
+- The report carries `note_id` and `basis_id` beside the text.
+- The package named more than was asked: `checked_at` and the two existence
+  notes.
+
+Auditor now translates by name (`src/api/fixed.ts`). It falls back to the
+package's text for a report without names (0.15.0) or with a name it does
+not know.
 
 25 November 2026, from L-05.
 

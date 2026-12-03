@@ -36,6 +36,8 @@ export interface AdvisoryModel {
   items: Array<AdvisoryItemModel>;
   /** Carried in the payload rather than left to the UI. A consumer that receives advisory items beside chain_ok will eventually treat them as part of it. */
   note?: string;
+  /** The note's name among the package's fixed sentences (R19, `palimpsests.audit.report.NOTES`): what a catalog translates. */
+  note_id?: string;
 }
 
 /**
@@ -634,6 +636,26 @@ export interface OriginState {
 }
 
 /**
+ * A tool event's payload digest in the form it was written (profile r10 §12).
+ *
+ * `plain` is the unkeyed SHA-256 of the canonical arguments or result: a
+ * guessed value can be tested against it by anyone holding the chain.
+ * `keyed` is an HMAC under a key derived for this one record from a segment
+ * key kept outside the chain: without that key it confirms nothing. `none`
+ * means the event carries no digest, which the profile allows.
+ */
+export interface PayloadDigestModel {
+  /** 'plain', 'keyed' or 'none', as the package reads it. */
+  form: string;
+  /** The 32 bytes, hex; null for 'none' or a wrong length. */
+  digest: string | null;
+  /** For 'keyed': the segment key's id. */
+  key_id: number | null;
+  /** What breaks §12.2, as the package names it (both_forms, keyed_without_key_id, key_id_without_keyed, zero_key_id, bad_length); null when nothing does. */
+  problem: string | null;
+}
+
+/**
  * One record as the file holds it, with the package's maps of it (C-06d).
  *
  * The bytes are the package's `record_bytes_at`, never re-encoded. Every
@@ -677,6 +699,8 @@ export interface RecordHealthView {
   drift: Array<HealthDrift>;
   /** The clock the drift figures are measured on. */
   drift_note: string;
+  /** That clock by name among the package's HEALTH_BASES (R19). */
+  drift_basis_id: string;
   safety_total: number;
   safety_by_kind: Array<HealthKind>;
   /** Details seen more than once, most frequent first, at most twenty. */
@@ -773,6 +797,8 @@ export interface RecordView {
   continuation?: ContinuationModel | null;
   /** On a KEY_SHRED: its erasure note as the package decodes it (`decode_shred`). A declaration; whether its targets exist and carried the key is `shredded_by` and the advisories. Null elsewhere. */
   shred?: ShredNoteModel | null;
+  /** On a TOOL_CALL or TOOL_RESULT: its payload digest as the package decodes it (`decode_payload_digest`, provisional until 1.0). Null elsewhere. */
+  payload_digest?: PayloadDigestModel | null;
   /** On a REPORTS_REFUSED (kind 14, profile r9): the route and its four counts as the package decodes them. Null on every other record and on one that is not well formed. */
   reports_refused?: ReportsRefusedModel | null;
   /** How many SAFETY records in this container carry this exact detail text, this one included (F8: 'detail text and a recurrence count for identical details'). Scoped to SAFETY the way `acknowledged` is scoped to INCIDENT_CANDIDATE: null for a non-SAFETY record (not applicable) and for a SAFETY record with no detail (nothing to count) — never 0, since a detail that exists recurs at least once, itself. */
