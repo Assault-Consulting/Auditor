@@ -49,6 +49,9 @@ export const config = {
   // tauri-driver speaks classic only.
   capabilities: [{ maxInstances: 1, "tauri:options": { application }, "wdio:enforceWebDriverClassic": true }],
   logLevel: "warn",
+  // A session the driver cannot create will not be created by asking four
+  // times: fail on the first, so a broken attach costs a minute, not four.
+  connectionRetryCount: 0,
   framework: "mocha",
   mochaOpts: { ui: "bdd", timeout: 120_000 },
   reporters: ["spec"],
