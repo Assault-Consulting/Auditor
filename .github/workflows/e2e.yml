@@ -135,24 +135,6 @@ jobs:
       - name: the chain and the anchor
         run: python e2e/fixtures.py e2e/out/fixtures
 
-      # Diagnosis for the Windows attach (temporary): does the application's
-      # WebView2 honour arguments from the environment, and where does it
-      # keep its data?
-      - name: does WebView2 take a debugging port from the environment
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          AUDITOR_SIDECAR_PYTHON: ${{ steps.py.outputs.python-path }}
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333"
-        run: |
-          $app = Start-Process -PassThru "src-tauri\target\debug\palimpsests-auditor.exe"
-          Start-Sleep -Seconds 20
-          try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9333/json/version).Content } catch { Write-Host "no debugging port: $($_.Exception.Message)" }
-          Get-Process | Where-Object { $_.ProcessName -match "msedgewebview2|palimpsests" } | Select-Object ProcessName, Id | Format-Table | Out-String | Write-Host
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 -ExpandProperty CommandLine | Write-Host
-          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
-          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
       - name: the walkthrough
         shell: bash
         working-directory: e2e
@@ -166,18 +148,14 @@ jobs:
             npx wdio run ./wdio.conf.mjs
           fi
 
-      - name: the Edge WebDriver's log
-        if: always() && runner.os == 'Windows'
+      - name: the Edge WebDriver's log, when the run failed
+        if: failure() && runner.os == 'Windows'
         shell: pwsh
         run: |
           $log = "$env:RUNNER_TEMP\msedgedriver.log"
           if (Test-Path $log) {
             Select-String -Path $log -Pattern "WEBVIEW2|Launching|DevToolsActivePort|ERROR" | Select-Object -First 6 | ForEach-Object { $_.Line }
           } else { Write-Host "no driver log" }
-          foreach ($root in @("$env:LOCALAPPDATA\dev.palimpsests.auditor", "$env:TEMP", "$env:RUNNER_TEMP", "D:\a\Auditor\Auditor\src-tauri\target\debug")) {
-            Get-ChildItem $root -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "DevToolsActivePort: $($_.FullName)" }
-          }
-          Get-ChildItem "$env:LOCALAPPDATA\dev.palimpsests.auditor" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "data: $($_.Name)" }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
