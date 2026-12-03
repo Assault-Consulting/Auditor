@@ -114,7 +114,11 @@ jobs:
           if (-not $done) { throw "no Edge WebDriver $want" }
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\edgedriver" -Force
           & "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" --version
-          "NATIVE_DRIVER=$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          # A wrapper that keeps the driver's own log, printed after the run:
+          # what it asked WebView2 for, and what it waited on.
+          $wrap = "$env:RUNNER_TEMP\edgedriver\driver.cmd"
+          "@`"$env:RUNNER_TEMP\edgedriver\msedgedriver.exe`" --verbose --log-path=`"$env:RUNNER_TEMP\msedgedriver.log`" %*" | Out-File -FilePath $wrap -Encoding ascii
+          "NATIVE_DRIVER=$wrap" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: build the application (debug, e2e feature)
         shell: bash
@@ -139,6 +143,16 @@ jobs:
           else
             npx wdio run ./wdio.conf.mjs
           fi
+
+      - name: the Edge WebDriver's log
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\msedgedriver.log"
+          if (Test-Path $log) {
+            Select-String -Path $log -Pattern "Launching|args|user-data|DevToolsActivePort|webview|binary|ERROR|error|session" | Select-Object -First 80 | ForEach-Object { $_.Line }
+          } else { Write-Host "no driver log" }
+          Get-ChildItem "$env:LOCALAPPDATA" -Directory -Filter "dev.palimpsests*" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "data dir: $($_.FullName)"; Get-ChildItem $_.FullName -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" } }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
