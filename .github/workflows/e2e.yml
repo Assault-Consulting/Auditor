@@ -92,21 +92,28 @@ jobs:
       - name: tauri-driver
         run: cargo install tauri-driver --locked
 
-      - name: Edge WebDriver for the installed Edge
+      # The driver must match the WebView2 runtime the application runs in,
+      # not the Edge browser. On a runner they can differ, and a mismatched
+      # driver cannot attach ("DevToolsActivePort file doesn't exist").
+      - name: Edge WebDriver for the installed WebView2
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $key = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          $wv2 = (Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).pv
           $edge = (Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe").VersionInfo.ProductVersion
-          Write-Host "Edge $edge"
+          Write-Host "WebView2 $wv2 · Edge $edge"
+          $want = if ($wv2) { $wv2 } else { $edge }
           $zip = "$env:RUNNER_TEMP\edgedriver.zip"
           $hosts = @("https://msedgedriver.microsoft.com", "https://msedgedriver.azureedge.net")
           $done = $false
           foreach ($h in $hosts) {
-            try { Invoke-WebRequest "$h/$edge/edgedriver_win64.zip" -OutFile $zip; $done = $true; break }
+            try { Invoke-WebRequest "$h/$want/edgedriver_win64.zip" -OutFile $zip; $done = $true; break }
             catch { Write-Host "not from $h" }
           }
-          if (-not $done) { throw "no Edge WebDriver $edge" }
+          if (-not $done) { throw "no Edge WebDriver $want" }
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\edgedriver" -Force
+          & "$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" --version
           "NATIVE_DRIVER=$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: build the application (debug, e2e feature)

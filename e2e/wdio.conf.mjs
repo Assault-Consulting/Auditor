@@ -45,7 +45,9 @@ export const config = {
   maxInstances: 1,
   hostname: "127.0.0.1",
   port: 4444,
-  capabilities: [{ maxInstances: 1, "tauri:options": { application } }],
+  // WebDriver classic, not BiDi: WebdriverIO 9 asks for BiDi by default, and
+  // tauri-driver speaks classic only.
+  capabilities: [{ maxInstances: 1, "tauri:options": { application }, "wdio:enforceWebDriverClassic": true }],
   logLevel: "warn",
   framework: "mocha",
   mochaOpts: { ui: "bdd", timeout: 120_000 },
