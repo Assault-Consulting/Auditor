@@ -868,5 +868,14 @@
   "fixed.basis.monotonic_in_boot": "the monotonic clock, within one boot",
   "fixed.basis.proved_order": "proved order",
   "fixed.basis.wall_against_monotonic": "the writer's wall clock against its monotonic clock, within one boot",
-  "health.drift.claim": "{basis} — the writer's claim"
+  "health.drift.claim": "{basis} — the writer's claim",
+  "app.record.payload": "Payload digest",
+  "record.payload.plain": "unkeyed SHA-256",
+  "record.payload.keyed": "keyed, segment key {key}",
+  "record.payload.none": "none written",
+  "record.payload.unknown": "form {form}, unknown to this build",
+  "record.payload.plain.note": "a digest of the tool's arguments or result, not the value. Whoever holds the chain can test a guessed value against it, and equal values give equal digests in every chain",
+  "record.payload.keyed.note": "a digest under a key made for this one record from a segment key kept outside the chain. Without that record's key it confirms nothing, and equal values give unrelated digests; with it, the owner can prove one value without disclosing others",
+  "record.payload.none.note": "the event carries no digest of its arguments or result, which the profile allows",
+  "record.payload.problem": "the body breaks profile §12.2: {problem}"
 }

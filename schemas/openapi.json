@@ -1735,6 +1735,60 @@
         "title": "OriginState",
         "type": "object"
       },
+      "PayloadDigestModel": {
+        "description": "A tool event's payload digest in the form it was written (profile r10 \u00a712).\n\n`plain` is the unkeyed SHA-256 of the canonical arguments or result: a\nguessed value can be tested against it by anyone holding the chain.\n`keyed` is an HMAC under a key derived for this one record from a segment\nkey kept outside the chain: without that key it confirms nothing. `none`\nmeans the event carries no digest, which the profile allows.",
+        "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The 32 bytes, hex; null for 'none' or a wrong length.",
+            "title": "Digest"
+          },
+          "form": {
+            "description": "'plain', 'keyed' or 'none', as the package reads it.",
+            "title": "Form",
+            "type": "string"
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For 'keyed': the segment key's id.",
+            "title": "Key Id"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What breaks \u00a712.2, as the package names it (both_forms, keyed_without_key_id, key_id_without_keyed, zero_key_id, bad_length); null when nothing does.",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "form",
+          "digest",
+          "key_id",
+          "problem"
+        ],
+        "title": "PayloadDigestModel",
+        "type": "object"
+      },
       "RecordBytesView": {
         "description": "One record as the file holds it, with the package's maps of it (C-06d).\n\nThe bytes are the package's `record_bytes_at`, never re-encoded. Every\nspan is the package's; a byte no span covers is shown, unnamed.",
         "properties": {
@@ -2165,6 +2219,17 @@
             ],
             "description": "The enclosing span, when there is one.",
             "title": "Parent Span Id"
+          },
+          "payload_digest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayloadDigestModel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a TOOL_CALL or TOOL_RESULT: its payload digest as the package decodes it (`decode_payload_digest`, provisional until 1.0). Null elsewhere."
           },
           "prev_hash": {
             "anyOf": [

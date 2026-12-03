@@ -186,7 +186,6 @@ NOT_RENDERED = {
     "recoverable": "incident recoverability — not on RecordView",
     "ref_hash": "a reference's hash; the package resolves it, the shell shows the result",
     "tool_name": "tool name — not on RecordView",
-    "payload_digest": "tool payload digest — not on RecordView",
     "iterations": "loop-limit iterations — not on RecordView",
     "tools_offered": "count of tools offered — not on RecordView",
     "tools_digest": "digest of the tools offered — not on RecordView",
@@ -254,6 +253,14 @@ def test_the_inference_profile_semantics_are_resolved_as_published(inference) ->
                 assert view["disposition"]["value"] == value, (seq, field)
             elif field == "operator_id":
                 assert view["operator_id"] == value, (seq, field)
+            elif field == "payload_digest":
+                pd = view["payload_digest"]
+                assert (pd["form"], pd["digest"], pd["problem"]) == ("plain", value, None), seq
+            elif field == "payload_keyed":
+                pd = view["payload_digest"]
+                assert (pd["form"], pd["digest"], pd["problem"]) == ("keyed", value, None), seq
+            elif field == "payload_key_id":
+                assert view["payload_digest"]["key_id"] == value, (seq, field)
             elif field == "source":
                 assert view["source"]["value"] == value, (seq, field)
             elif field == "source_name":

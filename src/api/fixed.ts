@@ -3,7 +3,7 @@
 
 /**
  * The package's fixed sentences, shown in the chosen language by name (R19,
- * Palimpsests 0.15.1).
+ * Palimpsests 0.16).
  *
  * A few of the report's sentences are not about any chain: they are the
  * same every time ("advisory items do not affect the verdict", "proved
@@ -14,8 +14,8 @@
  * package's own words (L-03).
  *
  * Without a name, or with one this build does not know, the text is shown
- * as the package wrote it. That covers a report from 0.15.0, which carries
- * no names, and a name added later. A sentence is never matched by its
+ * as the package wrote it. That covers a report written by 0.15.0, which
+ * carries no names and can still be opened, and a name added later. A sentence is never matched by its
  * English.
  */
 

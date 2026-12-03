@@ -184,6 +184,8 @@ export interface RecordCard {
   continuation: ContinuationCard | null;
   /** On a REPORTS_REFUSED (r9): the route and its counts, worded; null elsewhere. */
   reportsRefused: ReportsRefusedCard | null;
+  /** On a TOOL_CALL / TOOL_RESULT: its payload digest and what it can tell (r10). */
+  payload: PayloadCard | null;
   /**
    * On the writer's own WRITER_OPEN / WRITER_CLOSE (profile r8): what the
    * record is. Null on every other record.
@@ -438,6 +440,39 @@ export function reportsRefusedOf(view: RecordView): ReportsRefusedCard | null {
   };
 }
 
+export interface PayloadCard {
+  /** The form, worded: unkeyed, keyed under key N, none. */
+  form: string;
+  /** The 32 bytes, hex; null when there are none to show. */
+  digest: string | null;
+  /** What the form can and cannot tell whoever holds the chain. */
+  note: string;
+  /** What breaks the profile, as the package names it; null when nothing. */
+  problem: string | null;
+}
+
+/**
+ * A tool event's payload digest (profile r10 §12, `decode_payload_digest`).
+ * What a plain and a keyed digest tell is the profile's own statement; the
+ * note says it so that a reader does not take a digest for the value, nor a
+ * keyed one for something a guess can be tested against.
+ */
+export function payloadOf(view: RecordView): PayloadCard | null {
+  const p = view.payload_digest ?? null;
+  if (p === null) return null;
+  const known = p.form === "plain" || p.form === "keyed" || p.form === "none";
+  return {
+    form: known
+      ? p.form === "keyed"
+        ? t("record.payload.keyed", { key: p.key_id ?? "?" })
+        : t(`record.payload.${p.form}`)
+      : t("record.payload.unknown", { form: p.form }),
+    digest: p.digest,
+    note: known ? t(`record.payload.${p.form}.note`) : "",
+    problem: p.problem === null ? null : t("record.payload.problem", { problem: p.problem }),
+  };
+}
+
 function spanText(ns: number): string {
   const s = Math.round(Math.abs(ns) / 1e9);
   if (s < 60) return t("record.span.s", { s });
@@ -495,6 +530,7 @@ export function recordCard(view: RecordView): RecordCard {
     outcome: outcomeOf(view),
     continuation: continuationOf(view),
     reportsRefused: reportsRefusedOf(view),
+    payload: payloadOf(view),
     lifecycle: lifecycleOf(view),
     shredded: view.shredded_by,
     shredNote: shredNoteOf(view),

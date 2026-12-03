@@ -14,12 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- R18 and R19, answered by Palimpsests (main, #416, ships in 0.15.1). The
-  code works with 0.15.0 and with 0.15.1 alike:
+- Palimpsests 0.16 (pin `>=0.16,<0.17`), with R18 and R19, which it answers:
   - **R18.** A signed statement's head is taken by the package from the
     reader, at the statement's own `last_seq`. A statement about records
     this chain does not have is `chain_too_short`, no longer
-    `head_mismatch`. On 0.15.0 the payload is read as before.
+    `head_mismatch`. The sidecar no longer reads the statement's payload.
   - **R19.** The package's fixed sentences are shown in the chosen
     language, by name:
     - the advisory note;
@@ -27,8 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - the report's clock note.
 
     The English catalog is held to the package's text by test. A report
-    without names (0.15.0) is shown as written.
-
+    written by 0.15.0 carries no names and is shown as written.
+  - **Profile r10.** A tool event's card shows its payload digest in the
+    form it was written: unkeyed, keyed under a segment key, or none. It
+    says what each form lets a holder of the chain do, and names a body
+    that breaks §12.2 in the package's word.
 - Record health: SAFETY against the origin in force (E-03). The chain is
   cut wherever the package's `origin_state_at()` changes: a model loaded or
   unloaded, a new config or model digest, a new role. Each stretch shows:

@@ -32,7 +32,6 @@ the imports move, the rest of the codebase does not notice.
 
 from __future__ import annotations
 
-import dataclasses
 import io
 import mmap
 import queue
@@ -70,7 +69,6 @@ from palimpsests.audit.pala.proofs import (
 )
 from palimpsests.audit.pala.scitt import (
     STATEMENT_REFUSAL_CODES,
-    StatementCheck,
     StatementRefused,
     verify_statement,
 )
@@ -90,12 +88,19 @@ from palimpsests.audit.reader import (
     assurance_tier_name,
     boot_statistics,
     decode_continuation,
+    decode_payload_digest,
     decode_reports_refused,
     decode_shred,
     step_catalog,
     time_trust_name,
 )
-from palimpsests.audit.report import REPORT_FORMAT, VERDICTS, build_report
+from palimpsests.audit.report import (
+    HEALTH_BASES,
+    NOTES,
+    REPORT_FORMAT,
+    VERDICTS,
+    build_report,
+)
 from palimpsests.audit.report_html import render_html
 from palimpsests.audit.segment_set import verify_segment_set
 from palimpsests.audit.tailing import TAIL_EVENT_KINDS, TailingReader
@@ -357,25 +362,6 @@ def _load_public_key(raw: bytes):
         raise ValueError(str(exc) or "not a PEM or DER public key") from None
 
 
-def _statement_last_seq(message: bytes) -> int | None:
-    """The ``last_seq`` a statement's payload names, read before verifying.
-
-    Only to choose which head of this chain to hand the verifier; see
-    `ChainHandle.check_statement`. None when it cannot be read — the
-    verifier is then handed the last head and says what is wrong.
-    """
-    try:
-        import cbor2
-
-        item = cbor2.loads(message)
-        arr = item.value if isinstance(item, cbor2.CBORTag) else item
-        payload = cbor2.loads(arr[2])
-        value = payload.get(3)
-    except Exception:  # noqa: BLE001 — the verifier names the defect, not this
-        return None
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
 def _same(here: bytes | None, claimed: bytes) -> bool | None:
     """A root computed here against one a document claims; None: not here."""
     return None if here is None else here == claimed
@@ -462,44 +448,6 @@ def verifier_identity() -> dict[str, str]:
     return {
         "package": f"palimpsests {package_version()}",
         "spec": wire_format_version(),
-    }
-
-
-# R18 (Palimpsests 0.15.1): `verify_statement` takes the head from the
-# reader, at the statement's own last_seq, and says where in `head_seq`.
-# Asked by the result's fields rather than the version number, so a build
-# from the package's main and a release behave alike. On 0.15.0 the seam
-# still reads last_seq from the payload itself (`_statement_last_seq`).
-_HEAD_FROM_READER = "head_seq" in {f.name for f in dataclasses.fields(StatementCheck)}
-
-# R19 (0.15.1): the report's fixed sentences, by name. On 0.15.0 the names
-# are not exported, so they are given here, with the text 0.15.0 writes,
-# letter for letter. A test holds this table to the package's when the
-# package has one, and the English catalog to whichever is in force.
-try:
-    from palimpsests.audit.report import HEALTH_BASES, NOTES
-except ImportError:  # 0.15.0
-    NOTES = {
-        "advisory": "advisory items do not affect the verdict",
-        "health": (
-            "advisory: the record's own account of its clocks and its anchoring, taken from "
-            "its headers; no figure is a threshold and none affects the verdict"
-        ),
-        "checked_at": "the auditing machine's clock",
-        "existence_witness_present": (
-            "witness records present; receipts are not verified by this tool"
-        ),
-        "existence_no_witness": (
-            "no WITNESS record in this chain; receipts held outside the "
-            "chain (for example SCITT) are not consulted by this report"
-        ),
-    }
-    HEALTH_BASES = {
-        "proved_order": "proved order",
-        "monotonic_in_boot": "the monotonic clock, within one boot",
-        "wall_against_monotonic": (
-            "the writer's wall clock against its monotonic clock, within one boot"
-        ),
     }
 
 
@@ -1535,6 +1483,11 @@ class ChainHandle:
             # every other record. Whether the targets exist and carried the key
             # is `shredded_by` and the shred_target_* advisories, not this.
             "shred": self._shred(record),
+            # A tool event's payload digest in the form it was written
+            # (`decode_payload_digest`, provisional until 1.0; profile r10
+            # §12): plain, keyed under a segment key, or none. Null on every
+            # record that is not a TOOL_CALL or TOOL_RESULT.
+            "payload_digest": self._payload_digest(record),
             # How many SAFETY records in this container carry this
             # exact detail text, this one included — F8's own framing
             # ("detail text and a recurrence count for identical
@@ -2361,6 +2314,18 @@ class ChainHandle:
         }
 
     @staticmethod
+    def _payload_digest(record) -> dict[str, object] | None:
+        view = decode_payload_digest(record)
+        if view is None:
+            return None
+        return {
+            "form": view.form,
+            "digest": view.digest.hex() if view.digest is not None else None,
+            "key_id": view.key_id,
+            "problem": view.problem,
+        }
+
+    @staticmethod
     def _reports_refused(record) -> dict[str, object] | None:
         view = decode_reports_refused(record)
         if view is None:
@@ -2480,13 +2445,9 @@ class ChainHandle:
         head at the statement's ``last_seq`` — a statement made when the
         chain was shorter is about that prefix, and still about this chain.
 
-        From 0.15.1 (R18) the package takes that head from the reader itself
-        and says where (`head_seq`); a chain shorter than the statement is
-        `chain_too_short`. On 0.15.0 the seq is read from the statement's
-        payload before it is verified (key 3, ``last_seq``). That reading
-        decides nothing: the package then refuses the statement unless its
-        signed payload commits to exactly that head (``head_mismatch``), so a
-        wrong reading can only lead to a refusal, never to an acceptance.
+        The package takes that head from the reader itself (R18, 0.16) and
+        says where (`head_seq`); a chain shorter than the statement is
+        `chain_too_short`. Nothing of the statement is read here.
 
         A refusal is an answer, not an error: ``accepted`` false with the
         package's code and sentence. Receipts are not checked — whether a
@@ -2501,38 +2462,20 @@ class ChainHandle:
             n = self._reader.record_count
             if n == 0:
                 raise ValueError("the file holds no records for a statement to be about")
-            if _HEAD_FROM_READER:
-                # R18: the package takes the head at the statement's own
-                # last_seq, after the signature and the range are judged.
-                try:
-                    check = verify_statement(message, key, reader=self._reader)
-                except StatementRefused as exc:
-                    return {
-                        "accepted": False,
-                        "code": exc.code,
-                        "detail": str(exc),
-                        "checked_at_seq": None,
-                        "records_here": n,
-                    }
-                at = check.head_seq
-                head = self._reader.record_by_seq(at).record_hash
-            else:
-                first_seq = self._reader.record_at(0).seq
-                claimed = _statement_last_seq(message)
-                inside = claimed is not None and first_seq <= claimed < first_seq + n
-                at = claimed if inside else None
-                seq = at if at is not None else first_seq + n - 1
-                head = self._reader.record_by_seq(seq).record_hash
-                try:
-                    check = verify_statement(message, key, head, reader=self._reader)
-                except StatementRefused as exc:
-                    return {
-                        "accepted": False,
-                        "code": exc.code,
-                        "detail": str(exc),
-                        "checked_at_seq": at,
-                        "records_here": n,
-                    }
+            # R18 (0.16): the package takes the head at the statement's own
+            # last_seq, after the signature and the range are judged.
+            try:
+                check = verify_statement(message, key, reader=self._reader)
+            except StatementRefused as exc:
+                return {
+                    "accepted": False,
+                    "code": exc.code,
+                    "detail": str(exc),
+                    "checked_at_seq": None,
+                    "records_here": n,
+                }
+            at = check.head_seq
+            head = self._reader.record_by_seq(at).record_hash
         payload = check.payload
         return {
             "accepted": True,

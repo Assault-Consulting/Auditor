@@ -147,13 +147,12 @@ C-18.
 
 ## R18 — `verify_statement` taking the head from the reader — **small** — ✓ answered
 
-**Answered 26 Nov 2026** (Palimpsests main, #416; ships in 0.15.1).
+**Answered 26 Nov 2026** (Palimpsests #416), released in **0.16.0** (30 Nov).
 `verify_statement(message, key, reader=reader)` takes the head at the
 statement's `last_seq`, after the signature and the range are judged. A
 shorter chain is `chain_too_short`, and `StatementCheck.head_seq` says where
-the head was compared. Auditor uses it whenever `StatementCheck` has
-`head_seq`. On 0.15.0 it keeps the payload read; that path goes when the
-pin moves to 0.15.1.
+the head was compared. Auditor uses it from its pin `>=0.16,<0.17`; the
+payload read in `check_statement` is gone.
 
 24 November 2026, from E-06.
 
@@ -178,7 +177,7 @@ seq it compared at. Then the seam reads nothing.
 
 ## R19 — the package's fixed sentences, named — **small** — ✓ answered
 
-**Answered 26 Nov 2026** (Palimpsests main, #416; ships in 0.15.1).
+**Answered 26 Nov 2026** (Palimpsests #416), released in **0.16.0** (30 Nov).
 - `NOTES` and `HEALTH_BASES` are exported from `palimpsests.audit.report`.
 - The report carries `note_id` and `basis_id` beside the text.
 - The package named more than was asked: `checked_at` and the two existence

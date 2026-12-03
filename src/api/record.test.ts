@@ -14,6 +14,7 @@
 import { describe as group, expect, it } from "vitest";
 
 import {
+  payloadOf,
   CONTINUATION_NOTE,
   derivedFromTelemetryNote,
   OUTCOME_CANCELLED_NOTE,
@@ -493,5 +494,37 @@ group("an outcome named like an object property is not a known one", () => {
       expect(card.outcome?.flagged).toBe(true);
       expect(typeof card.outcome?.note).toBe("string");
     }
+  });
+});
+
+group("a tool event's payload digest (profile r10 §12)", () => {
+  const D = "ab".repeat(32);
+  it("says what an unkeyed digest lets a holder of the chain do", () => {
+    const card = payloadOf(view({ payload_digest: { form: "plain", digest: D, key_id: null, problem: null } }))!;
+    expect(card.form).toBe("unkeyed SHA-256");
+    expect(card.digest).toBe(D);
+    expect(card.note).toContain("test a guessed value");
+    expect(card.problem).toBeNull();
+  });
+
+  it("names a keyed digest's segment key and says it confirms nothing without the record's key", () => {
+    const card = payloadOf(view({ payload_digest: { form: "keyed", digest: D, key_id: 3, problem: null } }))!;
+    expect(card.form).toBe("keyed, segment key 3");
+    expect(card.note).toContain("confirms nothing");
+  });
+
+  it("says a body that breaks the profile in the package's word", () => {
+    const card = payloadOf(view({ payload_digest: { form: "keyed", digest: D, key_id: null, problem: "keyed_without_key_id" } }))!;
+    expect(card.problem).toContain("keyed_without_key_id");
+  });
+
+  it("shows a form it does not know as the package's word, with no note", () => {
+    const card = payloadOf(view({ payload_digest: { form: "sealed", digest: null, key_id: null, problem: null } }))!;
+    expect(card.form).toContain("sealed");
+    expect(card.note).toBe("");
+  });
+
+  it("is absent on a record that is not a tool event", () => {
+    expect(payloadOf(view({ payload_digest: null }))).toBeNull();
   });
 });

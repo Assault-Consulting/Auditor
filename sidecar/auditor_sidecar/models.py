@@ -792,6 +792,28 @@ class ShredNoteModel(BaseModel):
     detail: str | None = Field(description="SHRED_DETAIL — a ticket or request reference.")
 
 
+class PayloadDigestModel(BaseModel):
+    """A tool event's payload digest in the form it was written (profile r10 §12).
+
+    `plain` is the unkeyed SHA-256 of the canonical arguments or result: a
+    guessed value can be tested against it by anyone holding the chain.
+    `keyed` is an HMAC under a key derived for this one record from a segment
+    key kept outside the chain: without that key it confirms nothing. `none`
+    means the event carries no digest, which the profile allows.
+    """
+
+    form: str = Field(description="'plain', 'keyed' or 'none', as the package reads it.")
+    digest: str | None = Field(description="The 32 bytes, hex; null for 'none' or a wrong length.")
+    key_id: int | None = Field(description="For 'keyed': the segment key's id.")
+    problem: str | None = Field(
+        description=(
+            "What breaks §12.2, as the package names it (both_forms, "
+            "keyed_without_key_id, key_id_without_keyed, zero_key_id, bad_length); "
+            "null when nothing does."
+        )
+    )
+
+
 class ReportsRefusedModel(BaseModel):
     """What a REPORTS_REFUSED counted (inference profile r9, §3.4).
 
@@ -1024,6 +1046,13 @@ class RecordView(BaseModel):
             "On a KEY_SHRED: its erasure note as the package decodes it "
             "(`decode_shred`). A declaration; whether its targets exist and "
             "carried the key is `shredded_by` and the advisories. Null elsewhere."
+        ),
+    )
+    payload_digest: PayloadDigestModel | None = Field(
+        default=None,
+        description=(
+            "On a TOOL_CALL or TOOL_RESULT: its payload digest as the package "
+            "decodes it (`decode_payload_digest`, provisional until 1.0). Null elsewhere."
         ),
     )
     reports_refused: ReportsRefusedModel | None = Field(

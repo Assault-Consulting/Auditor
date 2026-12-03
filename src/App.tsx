@@ -1830,6 +1830,25 @@ export default function App() {
                       </dd>
                     </div>
                   )}
+                  {record.value.payload !== null && (
+                    <div>
+                      <dt>{t("app.record.payload")}</dt>
+                      {/* r10 §12: the form decides what the digest can tell. */}
+                      <dd className="record-source">
+                        {record.value.payload.form}
+                        {record.value.payload.digest !== null && (
+                          <>
+                            {" "}
+                            <code className="hash">{record.value.payload.digest}</code>
+                          </>
+                        )}
+                        {record.value.payload.problem !== null && (
+                          <span className="record-source-note">{record.value.payload.problem}</span>
+                        )}
+                        <span className="record-source-note">{record.value.payload.note}</span>
+                      </dd>
+                    </div>
+                  )}
                   {record.value.reportsRefused !== null && (
                     <div>
                       <dt>{t("app.reports_refused")}</dt>
