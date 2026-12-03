@@ -38,3 +38,8 @@ tauri-plugin-dialog = "2"
 # hashes the file Auditor wrote — a report or an export — never a PALA-1
 # chain: the same kind of digest the sidecar's digest.py takes of a file.
 sha2 = "0.10"
+
+[features]
+# End-to-end tests only (e2e.rs): the file dialogs take their answer from
+# the environment. Never enabled in a build that ships.
+e2e = []

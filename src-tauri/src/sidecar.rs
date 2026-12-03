@@ -19,7 +19,7 @@
 
 use std::io;
 use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 
 use rand::distributions::Alphanumeric;
@@ -63,7 +63,15 @@ pub struct Session {
 pub struct Supervisor {
     session: Session,
     child: Mutex<Option<Child>>,
+    /// The write end of the sidecar's stdin, held open for as long as this
+    /// process lives. See `LIFELINE_ENV`.
+    lifeline: Mutex<Option<ChildStdin>>,
 }
+
+/// Tells the sidecar that its stdin is a lifeline: end-of-file there means
+/// the application is gone. A sidecar started by hand, without it, ignores
+/// its stdin.
+const LIFELINE_ENV: &str = "AUDITOR_SIDECAR_LIFELINE";
 
 impl Supervisor {
     /// Spawn the sidecar and return a handle that owns its lifetime.
@@ -79,17 +87,28 @@ impl Supervisor {
             // local caller it exists to keep out.
             .env("AUDITOR_SIDECAR_TOKEN", &token)
             .env("AUDITOR_SIDECAR_PORT", port.to_string())
-            .stdin(Stdio::null())
+            // The sidecar's lifeline. This process holds the write end of a
+            // pipe to the sidecar's stdin and never writes to it. When this
+            // process ends, however it ends (closed, crashed, killed from
+            // Task Manager), the operating system closes the pipe, and the
+            // sidecar reads end-of-file and exits. Without it, a killed
+            // window left the sidecar running on its port, and the next start
+            // found the port taken (found by the end-to-end run).
+            .env(LIFELINE_ENV, "1")
+            .stdin(Stdio::piped())
             // Inherited on purpose: the sidecar prints a warning when it starts
             // without a token, and swallowing that would hide the one message
             // that says a security control is off.
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .spawn()?;
+        let mut child = child;
+        let lifeline = child.stdin.take();
 
         Ok(Self {
             session: Session { port, token },
             child: Mutex::new(Some(child)),
+            lifeline: Mutex::new(lifeline),
         })
     }
 
@@ -112,6 +131,9 @@ impl Supervisor {
             // the guard and proceed.
             Err(poisoned) => poisoned.into_inner(),
         };
+        if let Ok(mut lifeline) = self.lifeline.lock() {
+            lifeline.take();
+        }
         if let Some(mut child) = guard.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -211,6 +233,29 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), TOKEN_LEN);
         assert!(a.chars().all(|c| c.is_ascii_alphanumeric()));
+    }
+
+    /// Every port the sidecar may be given must be one the webview may
+    /// reach. The CSP allowed 8771 alone, so a sidecar moved to 8772 by a
+    /// busy port answered nobody, and the window said the service did not
+    /// start (found by the end-to-end run).
+    #[test]
+    fn the_webview_may_reach_every_port_the_sidecar_may_get() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        let csp = conf["app"]["security"]["csp"].as_str().expect("a CSP");
+        let connect = csp
+            .split(';')
+            .map(str::trim)
+            .find(|d| d.starts_with("connect-src"))
+            .expect("connect-src");
+        for port in FIRST_PORT..FIRST_PORT + PORT_ATTEMPTS {
+            let origin = format!("http://127.0.0.1:{port}");
+            assert!(
+                connect.split_whitespace().any(|s| s == origin),
+                "{origin} is not in connect-src"
+            );
+        }
     }
 
     #[test]

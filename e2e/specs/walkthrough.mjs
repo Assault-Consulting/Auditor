@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: Assault Consulting
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * The user guide's main path, in the built application: start, open a
+ * chain, verify without and with an anchor, read a record, save a report,
+ * change the language, close. One session, in order, as a person would.
+ */
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { begin, step } from "../journal.mjs";
+
+const saved = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../out/saved");
+const body = () => browser.execute(() => document.body.innerText);
+const click = async (text) => {
+  const b = await $(`button=${text}`);
+  await b.waitForClickable({ timeout: 30_000 });
+  await b.click();
+};
+const waitText = async (re, timeout = 30_000) => {
+  await browser.waitUntil(async () => re.test(await body()), { timeout, timeoutMsg: `no ${re}` });
+  return (await body()).match(re)?.[0] ?? "";
+};
+
+describe("Palimpsests Auditor — the guide's main path", () => {
+  before(async () => {
+    begin("Auditor end-to-end walkthrough");
+    // English, whatever the runner's system language is.
+    await browser.execute(() => {
+      localStorage.setItem("auditor.locale", "en");
+      location.reload();
+    });
+  });
+
+  it("starts and its sidecar answers", async () => {
+    await step(
+      "start the application",
+      "no chain open, and the witness log answers (the sidecar is up)",
+      () => waitText(/The witness log has no entries yet\./, 90_000),
+      (seen) => seen.length > 0,
+    );
+  });
+
+  it("opens a chain without checking it", async () => {
+    await step(
+      "Open a chain… (demo.pala)",
+      "16 records, 2 boots — not checked yet",
+      async () => {
+        await click("Open a chain…");
+        return waitText(/demo\.pala — [^\n]*/);
+      },
+      (seen) => /16 records, 2 boots\. Not checked yet\./.test(seen),
+    );
+  });
+
+  it("answers the three questions without an anchor", async () => {
+    await step(
+      "Verify, against no anchor",
+      "question two: not checked — no anchor was supplied",
+      async () => {
+        await click("Verify");
+        return waitText(/Not checked — no anchor was supplied\./);
+      },
+      (seen) => seen.length > 0,
+    );
+    await step(
+      "read question one",
+      "the records link and match their digests",
+      () => waitText(/16 records, each linked to the one before it[^\n]*/),
+      (seen) => seen.length > 0,
+    );
+  });
+
+  it("makes an anchor profile and verifies against it", async () => {
+    await step(
+      "Anchors… → New profile… → name 'desk', a head file",
+      "the profile is saved and chosen",
+      async () => {
+        await click("Anchors…");
+        await click("New profile…");
+        await (await $("//label[span[text()='Name']]/input")).setValue("desk");
+        await click("Choose…");
+        await click("Save the profile");
+        return waitText(/Saved the profile desk[^\n]*/);
+      },
+      (seen) => seen.includes("desk"),
+    );
+    await step(
+      "Verify, against 'desk'",
+      "question two: complete to the head held by the file",
+      async () => {
+        await click("Verify");
+        return waitText(/Complete to the head held by file[^\n]*/);
+      },
+      (seen) => seen.length > 0,
+    );
+  });
+
+  it("goes to a record and reads it", async () => {
+    await step(
+      "search #4",
+      "the selected record is #4, an INCIDENT_CANDIDATE",
+      async () => {
+        const search = await $(".search-bar input");
+        await search.setValue("#4");
+        await browser.keys("Enter");
+        return waitText(/INCIDENT_CANDIDATE[^\n]*/);
+      },
+      (seen) => /INCIDENT_CANDIDATE/.test(seen),
+    );
+  });
+
+  it("builds a report and saves it with its digest", async () => {
+    await step(
+      "Build report → Save JSON…",
+      "a JSON file and its .sha256 beside it",
+      async () => {
+        await click("Build report");
+        await click("Save JSON…");
+        await waitText(/Saved to [^\n]*/);
+        const json = readdirSync(saved).find((f) => f.endsWith(".json"));
+        if (json === undefined) return "no JSON file in the save directory";
+        const digest = path.join(saved, `${json}.sha256`);
+        return `${json}; ${existsSync(digest) ? readFileSync(digest, "utf8").trim() : "no .sha256 beside it"}`;
+      },
+      (seen) => /\.json/.test(seen) && /[0-9a-f]{64}/.test(seen),
+    );
+  });
+
+  it("speaks Ukrainian when asked", async () => {
+    await step(
+      "Language → Українська",
+      "the buttons read in Ukrainian",
+      async () => {
+        const select = await $("//label[span[text()='Language']]/select");
+        await select.selectByAttribute("value", "uk");
+        await (await $("button=Перевірити")).waitForExist({ timeout: 10_000 });
+        return "button Перевірити";
+      },
+      (seen) => seen.includes("Перевірити"),
+    );
+  });
+
+  it("closes the chain", async () => {
+    await step(
+      "Закрити ланцюжок",
+      "the empty screen",
+      async () => {
+        await click("Закрити ланцюжок");
+        return waitText(/Жоден ланцюжок не відкрито[^\n]*/);
+      },
+      (seen) => seen.length > 0,
+    );
+  });
+});

@@ -102,14 +102,16 @@ interactive is the live desktop check below, not yet done.
 | Phase 5 | ~~Watch mode~~ (✓ 23 Nov 2026, F15 — channel 9, provisional); the one write (oversight disposition, behind its own ADR); Rekor and TSA anchors (network, air-gap first); ~~segment sequences~~ (✓ 18 Nov 2026, §22.1); signed installers; ~~`uk` pass~~ → the language system, L-01…L-05 below. **Watch mode (F15)** runs `TailingReader` (channel 9, provisional, R17) — the pin holds the minor; a watch stops itself at 250,000 records (memory, measured) | — | — |
 
 **Next, in order:** the live desktop check on the Windows installer (F-01,
-the user's); then what is left open:
+the user's); the end-to-end run on macOS (the embedded WebDriver plugin in
+the `e2e` build); then what is left open:
 the screen-reader pass (UX-REVIEW).
 Done 25 Nov 2026: the language system (L-01…L-05); H3, closing a file;
 1.3.1, the last sub-parts made headings; the user guide
 (`docs/USER-GUIDE.md`); E-08, anchor profiles from the window, kept
 between starts (found while writing the guide: before it, question two
 could not be checked from the window at all); E-03's warnings against
-origin events; Palimpsests 0.16 (R18, R19, the payload digest of r10).
+origin events; Palimpsests 0.16 (R18, R19, the payload digest of r10);
+T-E2E, the end-to-end run with a journal on Windows and Linux.
 
 **Phase 5 decisions (24 Nov 2026):**
 - *The one write* (an operator's OVERSIGHT_ACK) — **deferred** until someone

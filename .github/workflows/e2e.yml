@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: Assault Consulting
+# SPDX-License-Identifier: Apache-2.0
+
+# End-to-end run of the built application (T-E2E), on Windows and Linux.
+#
+# The application is built in debug with the `e2e` cargo feature, so its file
+# dialogs take their answer from the environment (src-tauri/src/e2e.rs); no
+# build that ships has the feature. The sidecar is the real one, run from
+# Python with the pinned package. WebdriverIO drives the window through
+# tauri-driver: Edge WebDriver on Windows, WebKitWebDriver on Linux under Xvfb.
+#
+# Every step leaves a row in a journal (step, expected, seen, verdict) and a
+# screenshot. The journal goes into the run's summary and, with the
+# screenshots and the logs, into the artifact.
+#
+# Outside ci-complete for now: a merge gate once it has been green for a
+# while. macOS needs the embedded WebDriver plugin in the app and is the next
+# step (e2e/README.md).
+name: e2e
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - ".github/workflows/e2e.yml"
+      - "e2e/**"
+      - "src/**"
+      - "src-tauri/**"
+      - "sidecar/auditor_sidecar/**"
+      - "sidecar/pyproject.toml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walkthrough:
+    name: walkthrough (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        id: py
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: 20
+
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda  # v4.1.0
+        with:
+          version: 9
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6  # v2.9.2
+        with:
+          workspaces: src-tauri
+          key: e2e
+          save-if: ${{ github.ref_name == 'main' }}
+
+      - name: linux system deps
+        if: runner.os == 'Linux'
+        run: |
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          fi
+          sudo apt-get update -o Acquire::Retries=3
+          # This job runs the window, so the webkit runtime comes with it,
+          # and the driver WebKit ships for it.
+          sudo apt-get install -y -o Acquire::Retries=3 \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            webkit2gtk-driver xvfb
+
+      - name: the sidecar, with the pinned package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e sidecar
+
+      - name: tauri-driver
+        run: cargo install tauri-driver --locked
+
+      - name: Edge WebDriver for the installed Edge
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $edge = (Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe").VersionInfo.ProductVersion
+          Write-Host "Edge $edge"
+          $zip = "$env:RUNNER_TEMP\edgedriver.zip"
+          $hosts = @("https://msedgedriver.microsoft.com", "https://msedgedriver.azureedge.net")
+          $done = $false
+          foreach ($h in $hosts) {
+            try { Invoke-WebRequest "$h/$edge/edgedriver_win64.zip" -OutFile $zip; $done = $true; break }
+            catch { Write-Host "not from $h" }
+          }
+          if (-not $done) { throw "no Edge WebDriver $edge" }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\edgedriver" -Force
+          "NATIVE_DRIVER=$env:RUNNER_TEMP\edgedriver\msedgedriver.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: build the application (debug, e2e feature)
+        shell: bash
+        run: |
+          pip install pillow
+          python scripts/gen-placeholder-icons.py
+          pnpm install --no-frozen-lockfile
+          pnpm tauri build --debug --no-bundle --features e2e
+
+      - name: the chain and the anchor
+        run: python e2e/fixtures.py e2e/out/fixtures
+
+      - name: the walkthrough
+        shell: bash
+        working-directory: e2e
+        env:
+          AUDITOR_SIDECAR_PYTHON: ${{ steps.py.outputs.python-path }}
+        run: |
+          npm install --no-audit --no-fund
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1400x1000x24" npx wdio run ./wdio.conf.mjs
+          else
+            npx wdio run ./wdio.conf.mjs
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: e2e-${{ matrix.platform }}
+          path: |
+            e2e/out/journal.md
+            e2e/out/shots/
+            e2e/out/saved/
+            e2e/out/witness.jsonl
+          if-no-files-found: warn
+          retention-days: 14

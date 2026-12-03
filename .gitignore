@@ -44,3 +44,9 @@ src-tauri/binaries/
 /build/
 /build-sidecar/
 *.spec
+
+# End-to-end run (e2e/): its journal, screenshots and saved files are
+# uploaded by .github/workflows/e2e.yml, never committed. No lockfile is
+# committed for its tools, as for the application's.
+e2e/out/
+e2e/package-lock.json
