@@ -99,10 +99,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $key = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-          $wv2 = (Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).pv
+          # The runtime the application really runs in is the newest folder
+          # under EdgeWebView\Application; EdgeUpdate's registry key lagged it
+          # on a runner (157 there, 158 running).
+          $wv2 = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
           $edge = (Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe").VersionInfo.ProductVersion
-          Write-Host "WebView2 $wv2 · Edge $edge"
+          Write-Host "WebView2 runtime $wv2 · Edge $edge"
           $want = if ($wv2) { $wv2 } else { $edge }
           $zip = "$env:RUNNER_TEMP\edgedriver.zip"
           $hosts = @("https://msedgedriver.microsoft.com", "https://msedgedriver.azureedge.net")
@@ -126,7 +130,7 @@ jobs:
           pip install pillow
           python scripts/gen-placeholder-icons.py
           pnpm install --no-frozen-lockfile
-          pnpm tauri build --debug --no-bundle --features e2e
+          pnpm tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.json
 
       - name: the chain and the anchor
         run: python e2e/fixtures.py e2e/out/fixtures

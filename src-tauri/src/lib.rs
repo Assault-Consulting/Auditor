@@ -392,6 +392,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(supervisor)
         .manage(Shell(Mutex::new(ShellText::default())))
+        // An e2e build opens its main window itself (e2e.rs); any other
+        // build has it from tauri.conf.json, and this does nothing.
+        .setup(|app| Ok(e2e::open_main_window(app)?))
         .invoke_handler(tauri::generate_handler![
             sidecar_session,
             pick_chain_file,

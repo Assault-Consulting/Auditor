@@ -48,6 +48,39 @@ pub fn save(_suggested: &str) -> Option<PathBuf> {
     None
 }
 
+/// Open the main window so that a WebDriver can attach to it on Windows.
+///
+/// Edge WebDriver hands the webview its arguments, among them a debugging
+/// port, in `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. wry always passes its
+/// own arguments to WebView2, and the variable is then ignored: the first
+/// Windows runs showed WebView2 started with wry's arguments alone, and no
+/// debugging port to attach to. So in an e2e build the main window is not
+/// created from the configuration (`tauri.e2e.json` sets `create: false`).
+/// It is built here, from the same window configuration, with wry's default
+/// arguments followed by the driver's. Elsewhere this changes nothing.
+#[cfg(feature = "e2e")]
+pub fn open_main_window(app: &tauri::App) -> tauri::Result<()> {
+    let Some(config) = app.config().app.windows.iter().find(|w| !w.create) else {
+        return Ok(());
+    };
+    #[allow(unused_mut)]
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?;
+    #[cfg(windows)]
+    {
+        let driver = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        let args =
+            format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {driver}");
+        builder = builder.additional_browser_args(args.trim());
+    }
+    builder.build()?;
+    Ok(())
+}
+
+#[cfg(not(feature = "e2e"))]
+pub fn open_main_window(_app: &tauri::App) -> tauri::Result<()> {
+    Ok(())
+}
+
 #[cfg(all(test, not(feature = "e2e")))]
 mod tests {
     use super::*;

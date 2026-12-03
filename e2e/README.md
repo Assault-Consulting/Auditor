@@ -51,7 +51,7 @@ the saved files go into the artifact.
 ```sh
 sudo apt install webkit2gtk-driver xvfb          # plus Tauri's build deps
 cargo install tauri-driver --locked
-pnpm tauri build --debug --no-bundle --features e2e
+pnpm tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.json
 python e2e/fixtures.py e2e/out/fixtures           # with the sidecar's venv
 cd e2e && npm install
 AUDITOR_SIDECAR_PYTHON=/path/to/venv/bin/python \
