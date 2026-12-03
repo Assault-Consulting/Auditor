@@ -11,6 +11,7 @@
 
 mod artifact;
 mod bundle;
+mod e2e;
 mod export;
 mod print;
 mod shell_text;
@@ -90,6 +91,9 @@ fn set_shell_text(
 
 #[tauri::command(async)]
 fn pick_chain_file(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("chain_file") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -110,6 +114,9 @@ fn pick_chain_file(app: tauri::AppHandle) -> Option<String> {
 /// here and only the chosen path crosses to the webview.
 #[tauri::command(async)]
 fn pick_segment_manifest(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("segment_manifest") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -124,6 +131,9 @@ fn pick_segment_manifest(app: tauri::AppHandle) -> Option<String> {
 /// used, never by the webview.
 #[tauri::command(async)]
 fn pick_anchor_file(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("anchor_file") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -137,6 +147,9 @@ fn pick_anchor_file(app: tauri::AppHandle) -> Option<String> {
 /// (E-08). Only its path is kept, in the profile.
 #[tauri::command(async)]
 fn pick_pkcs11_module(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("pkcs11_module") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -168,6 +181,11 @@ fn save_artifact(
     suggested_name: String,
     contents: String,
 ) -> Result<Option<artifact::SavedArtifact>, String> {
+    if let Some(path) = e2e::save(&suggested_name) {
+        return artifact::write_with_digest(&path, contents.as_bytes())
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", path.display()));
+    }
     let text = shell_text(&app);
     let mut dialog = app.dialog().file().set_file_name(&suggested_name);
     if let Some(ext) = Path::new(&suggested_name)
@@ -280,6 +298,9 @@ fn save_bundle(
 /// `pala-consistency-proof/1`, JSON. The same boundary as `pick_chain_file`.
 #[tauri::command(async)]
 fn pick_consistency_proof(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("consistency_proof") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -293,6 +314,9 @@ fn pick_consistency_proof(app: tauri::AppHandle) -> Option<String> {
 /// COSE_Sign1 bytes. The same boundary as `pick_chain_file`.
 #[tauri::command(async)]
 fn pick_signed_statement(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("signed_statement") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -306,6 +330,9 @@ fn pick_signed_statement(app: tauri::AppHandle) -> Option<String> {
 /// PEM or DER. Chosen by the user — the key is what they trust.
 #[tauri::command(async)]
 fn pick_public_key(app: tauri::AppHandle) -> Option<String> {
+    if let Some(answer) = e2e::pick("public_key") {
+        return answer;
+    }
     let text = shell_text(&app);
     app.dialog()
         .file()
@@ -365,6 +392,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(supervisor)
         .manage(Shell(Mutex::new(ShellText::default())))
+        // An e2e build opens its main window itself (e2e.rs); any other
+        // build has it from tauri.conf.json, and this does nothing.
+        .setup(|app| Ok(e2e::open_main_window(app)?))
         .invoke_handler(tauri::generate_handler![
             sidecar_session,
             pick_chain_file,

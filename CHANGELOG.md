@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- End-to-end run of the built application (T-E2E): WebdriverIO through
+  tauri-driver, on Windows and Linux in CI (`.github/workflows/e2e.yml`,
+  `e2e/`). It walks the user guide's main path in one session:
+  - start, open a chain, verify without and with an anchor;
+  - go to a record, save a report with its digest;
+  - switch to Ukrainian, close.
+
+  Every step leaves a row in a journal (step, expected, seen, verdict) and a
+  screenshot, written to the run's summary and its artifact. The file dialogs
+  answer from the environment only in a debug build with the `e2e` cargo
+  feature, which no shipped build has.
+
+### Fixed
+
+- A window that was killed or crashed left its sidecar running. The shell
+  now holds a pipe to the sidecar's stdin, and the sidecar exits when it
+  closes (`AUDITOR_SIDECAR_LIFELINE`).
+- A sidecar moved off port 8771 by a busy port could not be reached: the
+  webview's CSP allowed 8771 alone. It now names every port the shell may
+  pick, 8771–8790, and a test holds the two together.
+
+Both were found by the end-to-end run.
+
 - Palimpsests 0.16 (pin `>=0.16,<0.17`), with R18 and R19, which it answers:
   - **R18.** A signed statement's head is taken by the package from the
     reader, at the statement's own `last_seq`. A statement about records

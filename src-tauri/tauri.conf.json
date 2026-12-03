@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:8771; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:8771 http://127.0.0.1:8772 http://127.0.0.1:8773 http://127.0.0.1:8774 http://127.0.0.1:8775 http://127.0.0.1:8776 http://127.0.0.1:8777 http://127.0.0.1:8778 http://127.0.0.1:8779 http://127.0.0.1:8780 http://127.0.0.1:8781 http://127.0.0.1:8782 http://127.0.0.1:8783 http://127.0.0.1:8784 http://127.0.0.1:8785 http://127.0.0.1:8786 http://127.0.0.1:8787 http://127.0.0.1:8788 http://127.0.0.1:8789 http://127.0.0.1:8790; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     }
   },
   "bundle": {

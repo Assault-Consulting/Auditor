@@ -25,7 +25,9 @@ import json
 import os
 import secrets
 import shutil
+import sys
 import tempfile
+import threading
 import uvicorn
 from . import __version__
 from .anchors import NO_ANCHOR, AnchorProfiles, ProfileNotFound
@@ -1189,8 +1191,31 @@ def request_token_required(app: FastAPI) -> bool:
 app = build_app()
 
 
+#: Set by the desktop shell: stdin is a pipe whose other end the shell holds
+#: open for as long as it lives (src-tauri/src/sidecar.rs).
+LIFELINE_ENV = "AUDITOR_SIDECAR_LIFELINE"
+
+
+def _watch_lifeline() -> None:
+    """Exit when the shell that started this process is gone.
+
+    The shell never writes to the pipe, so the read below returns only at
+    end-of-file. That happens when the shell's end closes, however the shell
+    ended. A crashed or killed window must not leave this service on its
+    port, or the next start finds the port taken. Started only when the
+    shell asks (`LIFELINE_ENV`); a sidecar started by hand keeps running.
+    """
+    try:
+        sys.stdin.buffer.read()
+    except (OSError, ValueError, AttributeError):
+        pass
+    os._exit(0)
+
+
 def run() -> None:
     """Entrypoint for ``python -m auditor_sidecar.main`` and the bundled binary."""
+    if os.environ.get(LIFELINE_ENV) == "1":
+        threading.Thread(target=_watch_lifeline, name="lifeline", daemon=True).start()
     if not app.state.token:
         print(
             f"WARNING: {TOKEN_ENV} is unset — the session token gate is DISABLED. "
