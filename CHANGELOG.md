@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A sidecar installed on or after 4 December 2026 answered every request
+  with 500. `opentelemetry-api` 1.46.0, released that day, made the
+  arguments of `get_logger()` keyword-only; FastAPI 0.165.1, which
+  requires it, calls it with positional ones. Nothing in Auditor changed.
+  The sidecar now requires `opentelemetry-api<1.46` until a FastAPI
+  release calls it by keyword. An environment installed before that day
+  is not affected.
 - A window that was killed or crashed left its sidecar running. The shell
   now holds a pipe to the sidecar's stdin, and the sidecar exits when it
   closes (`AUDITOR_SIDECAR_LIFELINE`).
