@@ -10,6 +10,13 @@ license = "Apache-2.0"
 
 dependencies = [
     "fastapi>=0.115",
+    # FastAPI 0.165.1 calls opentelemetry's get_logger() with positional
+    # arguments, and opentelemetry-api 1.46.0 (2026-12-04) made them
+    # keyword-only: with the two together every request is answered 500.
+    # FastAPI requires opentelemetry-api itself; this only keeps it below
+    # the release that breaks. Remove the cap when a FastAPI release calls
+    # it by keyword (Palimpsests carries the same cap on its serve extra).
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.32",
     "pydantic>=2.9",
     # Per-OS data dir resolution for anchor profiles, UI preferences and
