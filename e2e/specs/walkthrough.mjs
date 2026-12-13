@@ -20,6 +20,13 @@ const click = async (text) => {
   await b.waitForClickable({ timeout: 30_000 });
   await b.click();
 };
+// A section of the window, by its name in the left-hand list (the count
+// beside a name is not part of it).
+const tab = async (name) => {
+  const b = await $(`//nav[contains(@class,'tabs')]//button[span[1][normalize-space()='${name}']]`);
+  await b.waitForClickable({ timeout: 30_000 });
+  await b.click();
+};
 const waitText = async (re, timeout = 30_000) => {
   await browser.waitUntil(async () => re.test(await body()), { timeout, timeoutMsg: `no ${re}` });
   return (await body()).match(re)?.[0] ?? "";
@@ -49,7 +56,13 @@ describe("Palimpsests Auditor — the guide's main path", () => {
     await step(
       "start the application",
       "no chain open, and the witness log answers (the sidecar is up)",
-      () => waitText(/The witness log has no entries yet\./, 90_000),
+      async () => {
+        await waitText(/Open a chain to check it/, 90_000);
+        await tab("Witness log");
+        const seen = await waitText(/The witness log has no entries yet\./, 90_000);
+        await tab("Overview");
+        return seen;
+      },
       (seen) => seen.length > 0,
     );
   });
@@ -94,7 +107,9 @@ describe("Palimpsests Auditor — the guide's main path", () => {
         await (await $("//label[span[text()='Name']]/input")).setValue("desk");
         await click("Choose…");
         await click("Save the profile");
-        return waitText(/Saved the profile desk[^\n]*/);
+        const seen = await waitText(/Saved the profile desk[^\n]*/);
+        await click("Anchors…");
+        return seen;
       },
       (seen) => seen.includes("desk"),
     );
@@ -109,11 +124,38 @@ describe("Palimpsests Auditor — the guide's main path", () => {
     );
   });
 
+  it("lists what needs attention, and goes there", async () => {
+    await step(
+      "Overview → Needs attention → Open the record",
+      "the incident not acknowledged is listed, and opens in Records",
+      async () => {
+        const line = await waitText(/Incident not acknowledged · #\d+/);
+        await click("Open the record");
+        await waitText(/INCIDENT_CANDIDATE[^\n]*/);
+        return line;
+      },
+      (seen) => /#\d+/.test(seen),
+    );
+  });
+
+  it("shows the boots on the writer's clock", async () => {
+    await step(
+      "Time and boots",
+      "the boots placed on the writer's clock",
+      async () => {
+        await tab("Time and boots");
+        return waitText(/Boots on the writer's clock[^\n]*/);
+      },
+      (seen) => seen.length > 0,
+    );
+  });
+
   it("goes to a record and reads it", async () => {
     await step(
       "search #4",
       "the selected record is #4, an INCIDENT_CANDIDATE",
       async () => {
+        await tab("Records");
         const search = await $(".search-bar input");
         await search.setValue("#4");
         await browser.keys("Enter");
@@ -128,6 +170,7 @@ describe("Palimpsests Auditor — the guide's main path", () => {
       "Build report → Save JSON…",
       "a JSON file and its .sha256 beside it",
       async () => {
+        await tab("Evidence");
         await click("Build report");
         await click("Save JSON…");
         await waitText(/Saved to [^\n]*/);

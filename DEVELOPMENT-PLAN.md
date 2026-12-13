@@ -111,7 +111,9 @@ Done 25 Nov 2026: the language system (L-01…L-05); H3, closing a file;
 between starts (found while writing the guide: before it, question two
 could not be checked from the window at all); E-03's warnings against
 origin events; Palimpsests 0.16 (R18, R19, the payload digest of r10);
-T-E2E, the end-to-end run with a journal on Windows and Linux.
+T-E2E, the end-to-end run with a journal on Windows and Linux; the window
+layout (menu, toolbar, sections, Overview, the whole-period strip), after a
+desk review found the page read as a long document rather than a program.
 
 **Phase 5 decisions (24 Nov 2026):**
 - *The one write* (an operator's OVERSIGHT_ACK) — **deferred** until someone

@@ -3,9 +3,26 @@
 This guide is for people who are not cryptography specialists. Each step
 says what to do, why it is needed, and what it gives you.
 
-Version: November 2026 (Auditor on Palimpsests 0.15). The screen names
+Version: December 2026 (Auditor on Palimpsests 0.16). The screen names
 below are the English ones; in another language, the buttons are in the
 same places.
+
+### The window at a glance
+
+- **Menu bar** at the top: File, Check, Evidence, View, Help. Every action
+  is there; an action that cannot run yet is shown greyed, with the reason.
+- **Toolbar** under it: **Open a chain…**, the line saying which file is
+  open and what it was checked against, the anchor profile, **Anchors…**,
+  **Verify** (the light button) and **Close the chain**.
+- **Sections** on the left, one shown at a time: **Overview**, **Records**,
+  **SAFETY**, **Time and boots**, **Record health**, **Evidence**,
+  **Witness log**. Numbers beside them are counts; an ochre badge on
+  SAFETY counts incidents nobody has acknowledged.
+- **Status bar** at the bottom: whether the program's reading part is
+  running, and the **Language** list.
+
+Clicking a record anywhere (in Overview, SAFETY or Time and boots) opens
+it in **Records**, with the list beside it scrolled to where it sits.
 
 ---
 
@@ -137,7 +154,7 @@ administrator rights. You do not need to install Python separately.
 
 ### Step 4.1. Choose the language
 
-**What.** The **Language** list is at the top right. The program picks the
+**What.** The **Language** list is at the bottom right, in the status bar. The program picks the
 system's language by itself, and you can change it at any time.
 
 **What it gives you.** All explanations are in your language. Some words
@@ -150,7 +167,8 @@ They are not translated so that a translation cannot change what they say.
 
 ### Step 4.2. Look at "What is wired"
 
-**What.** This panel is at the bottom of the screen. It shows whether the
+**What.** Open **Help → About Auditor**; the panel is in that window. The
+status bar at the bottom also says "Sidecar running" when all is well. It shows whether the
 program's inner part that reads logs (the sidecar) has started, and
 whether the verifier is working.
 
@@ -298,7 +316,7 @@ answer rests on.
 - **What it gives you.** You know what to trust fully (the order) and what
   to treat as a claim (the times).
 
-### Step 6.4. Read the line under the buttons
+### Step 6.4. Read the line in the toolbar
 
 **What.** It says what exactly was checked, e.g.
 `demo.pala — 16 records, 2 boots. Checked without an anchor.`
@@ -331,6 +349,31 @@ likely cause first.
 ---
 
 ## 8. What else the screen shows
+
+### Overview: what needs attention
+
+Under the three answers, **Needs attention** lists, in this order: a
+failed check (with **Go to #…**), incidents nobody acknowledged, a second
+question left unchecked for want of an anchor, advisory items, and boots
+whose clock changed. Each has a button that takes you there. Beside it,
+**The chain in numbers**; under it, the boots as one strip, with SAFETY
+counts for each.
+
+An empty list says only that nothing in it applies to this check. It is
+not a statement that the log is in order: the three answers above are.
+
+### Time and boots: a log of several months
+
+At the top, **the whole chain** as one strip: one column per day (UTC),
+its height the number of records that day, a ◆ over days with SAFETY
+records. Long stretches with no records are named, e.g. "14 days with no
+records". Drag across the strip to pick a range (or focus it and use ← →,
+Enter, Shift+Enter): the record list narrows to it.
+
+Under it, **boots on the writer's clock**: each boot as a bar on a real
+time scale, hatching where the writer was down. Click a bar to list that
+boot's records. The day-by-day list (the Chronoscope) and the boots and
+spans follow below.
 
 ### Advisory
 
@@ -447,7 +490,8 @@ interpretation by the program.
 
 ### Step 10.1. Build the report
 
-**What.** After verifying, click **Build report** in the "Report" block.
+**What.** After verifying, open **Evidence** on the left (or
+**Evidence → Build the report** in the menu) and click **Build report**.
 
 **Why.** The report puts on record:
 - the three answers the check gave;
@@ -625,7 +669,7 @@ Auditor adds a line to its own log on this computer, recording:
 - which anchor it was checked against;
 - when.
 
-The "Witness log" panel shows the latest entries, and where the file is
+The **Witness log** section on the left shows the latest entries, and where the file is
 kept.
 
 **Why.** Later you can show that **this computer** saw this head, in this

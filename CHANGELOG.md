@@ -14,6 +14,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The window layout. Auditor is now laid out as a program's window, not one
+  long page (10 screens of scrolling at 1280×820 before, 101 buttons in
+  one column):
+  - a menu bar (File, Check, Evidence, View, Help), WAI-ARIA menubar
+    keys; an action that cannot run is greyed with the reason;
+  - a toolbar: open, the file line, the anchor profile, Anchors…, Verify
+    (the primary button), Close the chain; anchor profiles open in a
+    drawer;
+  - sections on the left, one at a time: Overview, Records, SAFETY, Time
+    and boots, Record health, Evidence, Witness log, with counts and a
+    badge for incidents nobody acknowledged;
+  - a status bar with the sidecar's state and the language;
+  - Help → About holds the masthead's words and "What is wired".
+- Overview (`api/overview.ts`): the three answers as tiles, then **Needs
+  attention** — a failed check, unacknowledged incidents, question two
+  unchecked for want of an anchor, advisory items, boots whose clock
+  changed — each with a button that goes there; the chain in numbers; the
+  boots as one strip with SAFETY counts. An empty list says it is empty,
+  never that the log is in order.
+- Time and boots, for logs of several months (`api/period.ts`): the whole
+  chain as one strip, a column per UTC day, ◆ over SAFETY days, long empty
+  stretches named; drag to pick a range (or ← →, Enter, Shift+Enter). Under
+  it, the boots on the writer's clock on a real time scale, hatched where
+  the writer was down.
+- Records: search and the quick jumps sit above the list and the record;
+  a record opened from any section is brought into the list beside it.
+
 - End-to-end run of the built application (T-E2E): WebdriverIO through
   tauri-driver, on Windows and Linux in CI (`.github/workflows/e2e.yml`,
   `e2e/`). It walks the user guide's main path in one session:

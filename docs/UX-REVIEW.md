@@ -70,3 +70,21 @@ In the browser: the card stays in view after a row is clicked; `j`, `j`,
   (record health's groups, the export's bundle, proof and statement, the
   diagnosis card's "where to look"), and record health's recurring details
   an `h4`.
+
+## 13 December 2026: the window layout
+
+A desk review on Windows: "it looks like a big HTML page, not a program".
+Measured on a 234-record chain at 1280×820 before the change: the page was
+8,458 px tall (10.3 screens), with 101 buttons and 20 sections in one
+column; the three answers began at y≈880, below the first screen; the
+record list at y=5,861. axe-core found nothing — the problem was layout,
+not accessibility.
+
+Changed: menu bar, toolbar, sections on the left, Overview with what
+needs attention, a whole-period strip for logs of several months. Re-checked
+on a 5,150-record, 75-boot, 101-day chain: axe-core 0 violations on
+Overview, Records, SAFETY and Time and boots; no target under 24 px (boots
+too narrow for a button of their own on the time scale are mouse-only, and
+the same boot is a full-size button in the list below them); the menu bar
+answers Down, Right and Escape as the WAI-ARIA pattern asks.
+
