@@ -421,7 +421,13 @@ export function useRecords(
   chain: ChainState,
   limit: number,
   filters: RecordFilters = {},
-): { page: Fetch<RecordsPage>; next: () => void; prev: () => void; canGoBack: boolean } {
+): {
+  page: Fetch<RecordsPage>;
+  next: () => void;
+  prev: () => void;
+  canGoBack: boolean;
+  reveal: (seq: number) => void;
+} {
   const [page, setPage] = useState<Fetch<RecordsPage>>({ kind: "unasked" });
   const [offset, setOffset] = useState(0);
   const [history, setHistory] = useState<number[]>([]);
@@ -478,8 +484,22 @@ export function useRecords(
     });
   };
 
-  return { page, next, prev, canGoBack: history.length > 0 };
+  // A record chosen elsewhere (the Overview, SAFETY, a search) is brought
+  // into the list, with a few rows before it for context. The page shown
+  // before is kept in the history, so "previous" returns to it.
+  const reveal = (seq: number) => {
+    if (page.kind === "found" && page.value.rows.some((r) => r.seq === seq)) return;
+    const at = Math.max(0, seq - REVEAL_CONTEXT);
+    if (at === offset) return;
+    setHistory((h) => [...h, offset]);
+    setOffset(at);
+  };
+
+  return { page, next, prev, canGoBack: history.length > 0, reveal };
 }
+
+/** Rows shown above a record revealed in the list. */
+const REVEAL_CONTEXT = 5;
 
 /**
  * The SAFETY list, grouped by kind — F8.

@@ -19,11 +19,14 @@
  * split is what let the wording acquire tests.
  */
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { advisoryGroups, advisoryLine } from "./api/advisory";
 import { choiceLine, footnoteFor, panelsFor, rowsFor } from "./api/bootScreen";
 import { AnchorProfiles } from "./AnchorProfiles";
+import { MenuBar, type Menu } from "./window/MenuBar";
+import { type AttentionGo, attention, bootBands, summary } from "./api/overview";
+import { dayAt, fineStrip, period, selectedSpan } from "./api/period";
 import { canClose, chainLine, openedOf } from "./api/chainState";
 import { backwards, bootChips, compress, compressionLine, daySelected, density, railChips, selectedDays } from "./api/chronoscope";
 import { diagnosisCard } from "./api/diagnosis";
@@ -91,6 +94,10 @@ export default function App() {
   const [chosenProfile, setChosenProfile] = useState("none");
   // E-08: the anchor profiles panel, opened from the verify row.
   const [anchorsOpen, setAnchorsOpen] = useState(false);
+  // The window's sections, one at a time (the window layout). Each opened
+  // chain starts on the Overview, where the three answers are.
+  const [tab, setTab] = useState<Tab>("overview");
+  const [aboutOpen, setAboutOpen] = useState(false);
   // §22.1. Declared before the chain so a dropped manifest can reach it.
   const segmentSet = useSegmentSet(probe);
   const watcher = useWatch(probe);
@@ -116,7 +123,7 @@ export default function App() {
   // produced the rows under it.
   const [activeChips, setActiveChips] = useState<Chip[]>([]);
   const [recordFilters, setRecordFilters] = useState<RecordFilters>({});
-  const { page: recordsPage, next: recordsNext, prev: recordsPrev, canGoBack: recordsCanGoBack } =
+  const { page: recordsPage, next: recordsNext, prev: recordsPrev, canGoBack: recordsCanGoBack, reveal: revealInList } =
     useRecords(probe, chain, RECORDS_PAGE_SIZE, recordFilters);
   // Chips belong to the file they were typed against. A boot id resolved
   // in one container names nothing in the next, and carried over it would
@@ -142,6 +149,10 @@ export default function App() {
       setVisited((v) => [...v.slice(-19), selectedSeq]);
     }
     selectRecord(seq);
+    // A record is read where records are: a jump from any tab lands there,
+    // and the list beside it shows where it sits.
+    setTab("records");
+    revealInList(seq);
   };
   const back = () => {
     const prev = visited[visited.length - 1];
@@ -152,8 +163,13 @@ export default function App() {
   useEffect(() => {
     setVisited([]);
     setRailAnchor(null);
+    setTab("overview");
   }, [openedSessionId]);
   const origin = useOrigin(probe, chain, selectedSeq);
+  useEffect(() => {
+    if (tab !== "records" || selectedSeq === null) return;
+    document.querySelector('.records [aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [tab, selectedSeq, recordsPage]);
   // C-06d: the raw view stays open from one record to the next once asked
   // for, so stepping through records keeps showing their bytes.
   const [showBytes, setShowBytes] = useState(false);
@@ -244,10 +260,7 @@ export default function App() {
   // record. The query lands in the bar too, so it can be read and edited,
   // and the list is brought into view — the click's answer is there.
   const [railAnchor, setRailAnchor] = useState<string | null>(null);
-  const showRecords = () => {
-    const heading = document.getElementById("records-title");
-    heading?.scrollIntoView({ block: "start" });
-  };
+  const showRecords = () => setTab("records");
   const narrowTo = (chips: Chip[]) => {
     if (applyChips(chips)) {
       setSearchField(chips.map(chipLabel).join(" "));
@@ -590,46 +603,120 @@ export default function App() {
       ? provenance(chain.result.anchor_attempts, chain.sources)
       : [];
 
+  // The Overview orders facts the other tabs already state (api/overview).
+  const safetyGroupsNow = safety.kind === "found" ? safety.value : null;
+  const bootRows = boots.kind === "loaded" ? boots.rows : null;
+  const spanRows = spans.kind === "loaded" ? spans.rows : null;
+  const attentionItems =
+    chain.kind === "verified"
+      ? attention({
+          panels,
+          failure,
+          safety: safetyGroupsNow,
+          advisory: advisory?.items ?? null,
+          boots: bootRows,
+          noAnchor: chosenProfile === "none",
+        })
+      : [];
+  const summaryRows = opened === null
+    ? []
+    : summary({ records: opened.subject.records, boots: bootRows, spans: spanRows, safety: safetyGroupsNow });
+  const bands = bootRows === null ? [] : bootBands(bootRows, safetyGroupsNow);
+  const unackedCount = safetyGroupsNow === null
+    ? 0
+    : safetyGroupsNow.flatMap((g) => g.records).filter((r) => r.acknowledged === false).length;
+  const safetyCount = safetyGroupsNow === null ? null : safetyGroupsNow.reduce((n, g) => n + g.records.length, 0);
+  const goTo = (g: AttentionGo) => {
+    if (g.to === "record") select(g.seq);
+    else if (g.to === "tab") setTab(g.tab);
+    else setAnchorsOpen(true);
+  };
+
+  // The whole-period strip above the Chronoscope (api/period).
+  const whole = rail === null ? null : period(rail.days);
+  const brushed = whole === null ? null : selectedSpan(whole.bars, railRange);
+  const fine = rail === null ? null : fineStrip(rail.days, rail.segments, brushed);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [cursorDay, setCursorDay] = useState(0);
+  const stripDay = (clientX: number) => {
+    const el = stripRef.current;
+    if (el === null || whole === null) return 0;
+    const box = el.getBoundingClientRect();
+    return dayAt(clientX - box.left, box.width, whole.bars.length);
+  };
+  const pickSpan = (a: number, b: number) => {
+    if (whole === null) return;
+    const from = whole.bars[Math.min(a, b)]!.date;
+    const to = whole.bars[Math.max(a, b)]!.date;
+    setRailAnchor(from);
+    narrowTo(railChips(from, to));
+  };
+  const monthName = (month: string) =>
+    new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(
+      new Date(`${month}-01T00:00:00Z`),
+    );
+
+  const hasChain = opened !== null;
+  const tabs: { id: Tab; label: string; count?: string; badge?: number; needsChain: boolean }[] = [
+    { id: "overview", label: t("window.tab.overview"), needsChain: false },
+    { id: "records", label: t("window.tab.records"), count: opened === null ? undefined : num(opened.subject.records), needsChain: true },
+    { id: "safety", label: t("window.tab.safety"), count: safetyCount === null ? undefined : num(safetyCount), badge: unackedCount, needsChain: true },
+    { id: "time", label: t("window.tab.time"), count: bootRows === null ? undefined : num(bootRows.length), needsChain: true },
+    { id: "health", label: t("window.tab.health"), needsChain: true },
+    { id: "evidence", label: t("window.tab.evidence"), needsChain: true },
+    { id: "witness", label: t("window.tab.witness"), needsChain: false },
+  ];
+  const noChain = t("window.needs_a_chain");
+  const menus: Menu[] = [
+    {
+      label: t("window.menu.file"),
+      items: [
+        { label: t("app.open_a_chain"), run: pick, disabled: chain.kind === "opening", hint: "" },
+        { label: t("app.open_a_segment_set"), run: segmentSet.pick, disabled: segmentSet.set.kind === "checking" },
+        { label: t("app.watch_a_file"), run: () => watcher.pick(chosenProfile), disabled: watcher.watch.kind === "starting" },
+        "separator",
+        { label: t("app.close_chain"), run: closeChain, disabled: !canClose(chain), reason: noChain },
+      ],
+    },
+    {
+      label: t("window.menu.check"),
+      items: [
+        { label: t("app.verify"), run: () => verify(chosenProfile, sourcesOf(chosenProfile)), disabled: !canVerify, reason: noChain },
+        { label: t("anchors.open"), run: () => setAnchorsOpen(true), disabled: probe.kind !== "ready" },
+        "separator",
+        { label: t("window.menu.next_warning"), run: () => nextWarningSeq !== null && select(nextWarningSeq), disabled: nextWarningSeq === null, reason: t("window.menu.no_next_warning"), hint: "N" },
+        { label: t("window.menu.back"), run: back, disabled: visited.length === 0, reason: t("window.menu.nothing_to_go_back_to"), hint: "B" },
+      ],
+    },
+    {
+      label: t("window.menu.evidence"),
+      items: [
+        { label: t("app.build_report"), run: () => { setTab("evidence"); buildReport(); }, disabled: !hasChain, reason: noChain },
+        { label: t("window.menu.export_and_bundles"), run: () => setTab("evidence"), disabled: !hasChain, reason: noChain },
+      ],
+    },
+    {
+      label: t("window.menu.view"),
+      items: tabs.map((tb) => ({
+        label: tb.label,
+        run: () => setTab(tb.id),
+        disabled: tb.needsChain && !hasChain,
+        reason: noChain,
+      })),
+    },
+    {
+      label: t("window.menu.help"),
+      items: [{ label: t("window.menu.about"), run: () => setAboutOpen(true) }],
+    },
+  ];
+
   return (
-    <main className="shell">
-      <header className="masthead">
-        <div className="masthead-title">
-        <p className="eyebrow">{t("app.reader_for_pala_1_audit_chains")}</p>
-
-        <h1 className="wordmark">
-          Palimpsests <em>Auditor</em>
-        </h1>
-        </div>
-        {/* L-01: shown once there is more than one language to choose. Each
-            option is named in its own language, so someone who cannot read
-            the current one can still find theirs. */}
-        {LOCALES.length > 1 && (
-          <label className="language-pick">
-            <span className="choose-hint">{t("language.label")}</span>
-            <select
-              onChange={(e) => setLocale(e.target.value === "" ? null : e.target.value)}
-              value={hasLocaleOverride() ? locale : ""}
-            >
-              <option value="">{t("language.system", { name: localeName(negotiate(systemLanguages())) })}</option>
-              {LOCALES.map((tag) => (
-                <option key={tag} lang={tag} value={tag}>
-                  {localeName(tag)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <p className="thesis">{t("app.opens_an_audit_chain_and_answers")}</p>
-
-        <div className="choose">
-          {/* Disabled while opening — not decorative. §19 targets a
-              100 MB / ~1M-record chain, and opening one still takes
-              seconds: the sidecar reads every record's header once to
-              describe the file (measured at 1M records: under a second to
-              open the container, about five more for the header index —
-              C-10b; it was 21.6 s and 2 GB before). A second click
-              mid-open would start a second concurrent open rather than do
-              anything useful with the wait. */}
+    <div className="window">
+      <MenuBar label={t("window.menu.label")} menus={menus} />
+      <div aria-label={t("window.toolbar")} className="toolbar" role="toolbar">
+          {/* Disabled while opening: a second click mid-open would start a
+              second concurrent open rather than do anything with the wait. */}
           <button
             className="choose-button"
             disabled={chain.kind === "opening"}
@@ -638,34 +725,10 @@ export default function App() {
           >
             {chain.kind === "opening" ? t("app.opening", { elapsed }) : t("app.open_a_chain")}
           </button>
-          <button
-            className="choose-button"
-            disabled={segmentSet.set.kind === "checking"}
-            onClick={segmentSet.pick}
-            type="button"
-          >
-            {segmentSet.set.kind === "checking" ? t("app.checking_the_set") : t("app.open_a_segment_set")}
-          </button>
-          <button
-            className="choose-button"
-            disabled={watcher.watch.kind === "starting" || (watcher.watch.kind === "on" && watcher.watch.state?.state === "watching")}
-            onClick={() => watcher.pick(chosenProfile)}
-            type="button"
-          >
-            {watcher.watch.kind === "starting" ? t("app.starting_the_watch") : t("app.watch_a_file")}
-          </button>
-          <button
-            className="choose-button"
-            disabled={!canVerify}
-            onClick={() => verify(chosenProfile, sourcesOf(chosenProfile))}
-            type="button"
-          >
-            {chain.kind === "verifying" ? t("app.checking", { elapsed }) : t("app.verify")}
-          </button>
-          {/* "none" stays in the list rather than being filtered out. It is a
-              real profile — it asks question one and leaves question two not
-              checked — and hiding it would make verifying without an anchor
-              look unavailable rather than default. */}
+        {/* The file line doubles as the live region (WCAG 4.1.3). */}
+        <p className="chain-line" role="status" title={chainLine(chain)}>
+          {chainLine(chain)}
+        </p>
           <label className="choose-profile">
             <span className="choose-hint">{t("app.against")}</span>
             <select
@@ -682,7 +745,6 @@ export default function App() {
               ))}
             </select>
           </label>
-          {/* E-08: without a profile, question two can never be checked. */}
           <button
             aria-expanded={anchorsOpen}
             className="choose-button"
@@ -692,14 +754,22 @@ export default function App() {
           >
             {t("anchors.open")}
           </button>
-          {/* H3: back to the empty screen without opening another file. */}
+          <button
+            className="choose-button primary"
+            disabled={!canVerify}
+            onClick={() => verify(chosenProfile, sourcesOf(chosenProfile))}
+            type="button"
+          >
+            {chain.kind === "verifying" ? t("app.checking", { elapsed }) : t("app.verify")}
+          </button>
           {chain.kind !== "empty" && (
             <button className="choose-button" disabled={!canClose(chain)} onClick={closeChain} type="button">
               {t("app.close_chain")}
             </button>
           )}
-        </div>
+      </div>
         {anchorsOpen && probe.kind === "ready" && (
+          <div className="drawer">
           <AnchorProfiles
             onClose={() => setAnchorsOpen(false)}
             onDeleted={(name) => {
@@ -710,27 +780,63 @@ export default function App() {
             reload={reloadProfiles}
             session={probe.session}
           />
+          </div>
         )}
-        {/* C-13. A rotated chain arrives as numbered files (chain.pala.00001),
-            whose extension the dialog's PALA-1 filter does not match. Said
-            here rather than by widening the filter: a filter on "anything
-            ending in digits" would offer files that are not chains. */}
-        <p className="choose-hint segment-hint">
-          {tr("app.segments_of_a_rotated_chain_end", { code: <code>chain.pala.00001</code> })}</p>
-        {/* The file line doubles as the live region: a screen reader hears
-            "Opening…", the file and what it was checked against as each
-            arrives (WCAG 4.1.3). The answers themselves are announced by
-            the questions list below. */}
-        <p className="chain-line" role="status">
-          {chainLine(chain)}
-        </p>
-        {choiceNote !== null && <p className="footnote">{choiceNote}</p>}
-      </header>
+
+      {aboutOpen && (
+        <About onClose={() => setAboutOpen(false)}>
+          <p className="eyebrow">{t("app.reader_for_pala_1_audit_chains")}</p>
+          <h1 className="wordmark">
+            Palimpsests <em>Auditor</em>
+          </h1>
+          <p className="thesis">{t("app.opens_an_audit_chain_and_answers")}</p>
+          <p className="footnote">{footnoteFor(probe, chain)}</p>
+          <section className="status" aria-labelledby="status-title">
+            <h2 className="status-title" id="status-title">{t("app.what_is_wired")}</h2>
+            <ul className="status-list">
+              {rows.map((r) => (
+                <li className="status-row" key={r.name}>
+                  <span>{r.name}</span>
+                  <span className="status-state" data-live={r.live}>
+                    {r.state}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </About>
+      )}
+
+      <div className="window-body">
+      <nav aria-label={t("window.sections")} className="tabs">
+        {tabs.map((tb) => (
+          <button
+            aria-current={tab === tb.id ? "page" : undefined}
+            className="tab"
+            disabled={tb.needsChain && !hasChain}
+            key={tb.id}
+            onClick={() => setTab(tb.id)}
+            type="button"
+          >
+            <span>{tb.label}</span>
+            <span className="tab-count">
+              {tb.badge !== undefined && tb.badge > 0 && (
+                <span className="tab-badge" title={tn("window.unacked_badge", tb.badge)}>
+                  {num(tb.badge)}
+                </span>
+              )}
+              {tb.count}
+            </span>
+          </button>
+        ))}
+      </nav>
+      <div className="pane" data-tab={tab}>
+        {tab === "overview" && choiceNote !== null && <p className="footnote">{choiceNote}</p>}
 
       {/* §22.1 — a segmented chain as one set. Above the three questions
           because it answers the first two for the set; each segment then
           opens as a chain of its own, to be asked them again. */}
-      {segmentSet.set.kind !== "idle" && (
+      {tab === "overview" && segmentSet.set.kind !== "idle" && (
         <section aria-labelledby="set-title" className="segment-set">
           <h2 className="segment-set-title" id="set-title">{t("app.segment_set")}</h2>
           {segmentSet.set.kind === "checking" && (
@@ -821,7 +927,7 @@ export default function App() {
       {/* F15 — a file read as it is written: the package's TailingReader
           (channel 9, provisional), its events said in words. Not a session:
           to read the file whole, stop and open it. */}
-      {watcher.watch.kind !== "idle" && (
+      {tab === "overview" && watcher.watch.kind !== "idle" && (
         <section aria-labelledby="watch-title" className="watch">
           <h2 className="segment-set-title" id="watch-title">
             {watcher.watch.kind === "on" ? t("app.watch.title_path", { path: watcher.watch.path }) : t("app.watch.title")}
@@ -890,6 +996,28 @@ export default function App() {
         </section>
       )}
 
+      {tab === "overview" && chain.kind === "empty" && segmentSet.set.kind === "idle" && watcher.watch.kind === "idle" && (
+        <section aria-labelledby="start-title" className="start">
+          <h1 className="start-title" id="start-title">{t("window.start.title")}</h1>
+          <p className="start-lead">{t("app.opens_an_audit_chain_and_answers")}</p>
+          <div className="start-actions">
+            <button className="choose-button primary" onClick={pick} type="button">
+              {t("app.open_a_chain")}
+            </button>
+            <button className="choose-button" onClick={segmentSet.pick} type="button">{t("app.open_a_segment_set")}</button>
+            <button className="choose-button" onClick={() => watcher.pick(chosenProfile)} type="button">{t("app.watch_a_file")}</button>
+          </div>
+          <p className="choose-hint">
+            {tr("app.segments_of_a_rotated_chain_end", { code: <code>chain.pala.00001</code> })}</p>
+          <ol className="start-steps">
+            <li><strong>{t("window.start.step1")}</strong> {t("window.start.step1_detail")}</li>
+            <li><strong>{t("window.start.step2")}</strong> {t("window.start.step2_detail")}</li>
+            <li><strong>{t("window.start.step3")}</strong> {t("window.start.step3_detail")}</li>
+          </ol>
+        </section>
+      )}
+
+      {tab === "overview" && !(chain.kind === "empty" && segmentSet.set.kind === "idle" && watcher.watch.kind === "idle") && (
       <div className="verdict">
         <ol aria-live="polite" className="questions" data-live={live}>
           {panels.map((p) => (
@@ -910,6 +1038,109 @@ export default function App() {
             </li>
           ))}
         </ol>
+
+        {chain.kind === "verified" && (
+          <div className="overview">
+            <section aria-labelledby="attention-title" className="attention">
+              <h2 className="overview-title" id="attention-title">{t("window.attention")}</h2>
+              {attentionItems.length === 0 ? (
+                <p className="attention-empty">{t("window.attention_empty")}</p>
+              ) : (
+                <ul className="attention-list">
+                  {attentionItems.map((a, i) => (
+                    <li className="attention-item" data-tone={a.tone} key={i}>
+                      <span aria-hidden="true" className="attention-mark">
+                        {a.tone === "broken" ? "✕" : a.tone === "notice" ? "!" : "i"}
+                      </span>
+                      <div className="attention-text">
+                        <p className="attention-head">{a.title}</p>
+                        {a.detail !== null && <p className="attention-detail">{a.detail}</p>}
+                      </div>
+                      {a.go !== null && a.action !== null && (
+                        <button className="choose-button" onClick={() => goTo(a.go!)} type="button">
+                          {a.action}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section aria-labelledby="summary-title" className="summary">
+              <h2 className="overview-title" id="summary-title">{t("window.summary")}</h2>
+              <dl className="summary-list">
+                {summaryRows.map((r) => (
+                  <div className="summary-row" key={r.label}>
+                    <dt>{r.label}</dt>
+                    <dd>{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        )}
+
+        {opened !== null && bands.length > 0 && (
+          <section aria-labelledby="bands-title" className="bands">
+            <div className="bands-head">
+              <h2 className="overview-title" id="bands-title">{t("window.bands")}</h2>
+              <button className="link-button" onClick={() => setTab("time")} type="button">
+                {t("window.open_time")}
+              </button>
+            </div>
+            {bands.length > BANDS_LABELLED_UP_TO ? (
+              <>
+                <div aria-hidden="true" className="bands-mini">
+                  {bands.map((b) => (
+                    <span
+                      className="band-mini"
+                      data-safety={b.safety > 0 ? "" : undefined}
+                      data-unacked={b.unacked > 0 ? "" : undefined}
+                      key={b.bootId}
+                      style={{ flexGrow: b.weight }}
+                      title={t("app.rail.boot_range", { boot_id: b.bootId.slice(0, 8), first_seq: b.first, last_seq: b.last })}
+                    />
+                  ))}
+                </div>
+                <p className="bands-line">
+                  {t("window.bands.many", {
+                    boots: tn("count.boot", bands.length),
+                    with_safety: num(bands.filter((b) => b.safety > 0).length),
+                  })}
+                </p>
+                <ul className="bands-unacked">
+                  {bands.filter((b) => b.unacked > 0).map((b) => (
+                    <li key={b.bootId}>
+                      <button className="choose-button" onClick={() => pickBoot(b.bootId, b.first)} type="button">
+                        {t("window.band.safety_unacked_boot", { boot_id: b.bootId.slice(0, 8), unacked: num(b.unacked) })}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+            <ol className="bands-list">
+              {bands.map((b) => (
+                <li className="band" data-unacked={b.unacked > 0 ? "" : undefined} key={b.bootId} style={{ flexGrow: b.weight }}>
+                  <button
+                    className="band-button"
+                    onClick={() => pickBoot(b.bootId, b.first)}
+                    title={t("app.rail.boot_label", { boot_id: b.bootId.slice(0, 8), first_seq: b.first, last_seq: b.last })}
+                    type="button"
+                  >
+                    <span className="band-id">{t("app.rail.boot_range", { boot_id: b.bootId.slice(0, 8), first_seq: b.first, last_seq: b.last })}</span>
+                    <span className="band-safety">
+                      {b.unacked > 0
+                        ? t("window.band.safety_unacked", { n: num(b.safety), unacked: num(b.unacked) })
+                        : t("window.band.safety", { n: num(b.safety) })}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            )}
+          </section>
+        )}
 
         {failure !== null && (
           <section className="diagnosis" aria-labelledby="diagnosis-title">
@@ -1044,12 +1275,87 @@ export default function App() {
           </section>
         )}
       </div>
+      )}
 
       {/* Master and detail side by side on a wide window: the list on the
           left, the selected record on the right, kept in view while the
           list scrolls. On a narrow one they stack, the record after the
           list it was chosen from. */}
-      <div className="workspace">
+      {/* Search and the quick jumps sit above the list and the record
+          together: they drive both. */}
+      {tab === "records" && openedOf(chain) !== null && (
+        <div className="records-search">
+            <form className="search-bar" onSubmit={runSearch}>
+              <label>
+                <span className="search-hint">{t("app.search.label")}</span>
+                <input
+                  onChange={(e) => setSearchField(e.target.value)}
+                  placeholder={verbatim('#1447  ·  @2026-08-06T22:41Z  ·  kind:INCIDENT_CANDIDATE "frame magic"')}
+                  ref={searchInput}
+                  type="text"
+                  value={searchField}
+                />
+              </label>
+              <button type="submit">{t("app.search.go")}</button>
+            </form>
+            {searchNote !== null && <p className="search-note" role="status">{searchNote}</p>}
+            {/* H6 / H10: the syntax on the screen, not in a reader's memory. */}
+            <details className="search-help">
+              <summary>{t("app.search_syntax_and_keys")}</summary>
+              <dl>
+                {searchHelp().map(([form, meaning]) => (
+                  <div key={form}>
+                    <dt>
+                      <code>{form}</code>
+                    </dt>
+                    <dd>{meaning}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+
+            <div className="search-quick">
+              <button disabled={visited.length === 0} onClick={back} type="button">
+                {visited.length === 0 ? t("app.nav.back") : t("app.nav.back_to", { seq: visited[visited.length - 1] })}
+              </button>
+              <button
+                disabled={firstSeq === null}
+                onClick={() => firstSeq !== null && select(firstSeq)}
+                type="button"
+              >{t("app.first_record")}</button>
+              <button
+                disabled={nextWarningSeq === null}
+                onClick={() => nextWarningSeq !== null && select(nextWarningSeq)}
+                type="button"
+              >{t("app.next_warning")}</button>
+              {/* Dimmed until an anchor answered a verification: before
+                  that there is no head to look for. */}
+              <button
+                disabled={anchoredHead === null}
+                onClick={jumpToAnchor}
+                title={anchoredHead === null ? t("app.verify_against_an_anchor_first") : undefined}
+                type="button"
+              >{t("app.anchor")}</button>
+            </div>
+
+            {/* C-09c. The jump's answer, in ochre — a Recorded statement
+                about the writer's clock — with every qualifier beneath it.
+                Not a footnote: a caution dropped here is the overclaim. */}
+            {jump !== null && (
+              <div className="jump-result">
+                <p className="jump-line">{jump.text}</p>
+                {jump.cautions.map((c) => (
+                  <p className="jump-caution" key={c}>
+                    {c}
+                  </p>
+                ))}
+              </div>
+            )}
+
+        </div>
+      )}
+
+      <div className="workspace" data-tab={tab}>
         <div className="workspace-main">
         {/* F8: "SAFETY is a first-class list, not a filter — it is what
             an auditor reads first." Placed ahead of the Chronoscope for
@@ -1057,7 +1363,7 @@ export default function App() {
             ack, and the ack's own operator and disposition, on the card.
             Detail text and its recurrence count too (C-07b, U12). Grouped
             by kind, on what a SAFETY record already resolves. */}
-        {openedOf(chain) !== null && (
+        {tab === "safety" && openedOf(chain) !== null && (
           <section className="safety" aria-labelledby="safety-title">
             <h2 className="safety-title" id="safety-title">
               SAFETY
@@ -1127,7 +1433,163 @@ export default function App() {
           </section>
         )}
 
-        {rail !== null && (
+        {tab === "time" && whole !== null && (
+          <section aria-labelledby="period-title" className="period">
+            <div className="period-head">
+              <h2 className="overview-title" id="period-title">
+                {t("window.period.title", { from: rail?.first_date ?? "—", to: rail?.last_date ?? "—", days: tn("count.day", whole.bars.length) })}
+              </h2>
+              <p className="period-legend">{t("window.period.legend")}</p>
+            </div>
+            {/* One column per UTC day, however long the chain. Drag to pick a
+                range; or focus the strip and use Left/Right, Enter to pick a
+                day, Shift+Enter to extend (WCAG 2.5.7: no drag needed). */}
+            {whole.bars.length > 1 && (
+            <div
+              aria-label={t("window.period.strip_label", { date: whole.bars[cursorDay]?.date ?? "", records: tn("count.record", whole.bars[cursorDay]?.count ?? 0) })}
+              className="period-strip"
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setCursorDay((d) => Math.min(whole.bars.length - 1, Math.max(0, d + (e.key === "ArrowRight" ? 1 : -1))));
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (e.shiftKey && brushed !== null) pickSpan(brushed.from, cursorDay);
+                  else pickSpan(cursorDay, cursorDay);
+                }
+              }}
+              onPointerDown={(e) => {
+                const d = stripDay(e.clientX);
+                setDragFrom(d);
+                setCursorDay(d);
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (dragFrom !== null) setCursorDay(stripDay(e.clientX));
+              }}
+              onPointerUp={(e) => {
+                if (dragFrom === null) return;
+                pickSpan(dragFrom, stripDay(e.clientX));
+                setDragFrom(null);
+              }}
+              ref={stripRef}
+              role="group"
+              tabIndex={0}
+            >
+              <div aria-hidden="true" className="period-pins">
+                {whole.bars.map((b, i) =>
+                  b.safety > 0 ? (
+                    <span className="period-pin" key={b.date} style={{ left: `${((i + 0.5) / whole.bars.length) * 100}%` }} />
+                  ) : null,
+                )}
+              </div>
+              <div aria-hidden="true" className="period-bars">
+                {whole.bars.map((b, i) => (
+                  <span
+                    className="period-bar"
+                    data-cursor={i === cursorDay ? "" : undefined}
+                    data-stepped={b.stepped ? "" : undefined}
+                    key={b.date}
+                    style={{ height: `${Math.round(b.height * 100)}%` }}
+                    title={t("app.rail.day_label", { date: b.date, records: tn("count.record", b.count) })}
+                  />
+                ))}
+                {whole.quiet.map((q) => (
+                  <span
+                    className="period-quiet"
+                    key={q.from}
+                    style={{ left: `${(q.from / whole.bars.length) * 100}%`, width: `${((q.to - q.from + 1) / whole.bars.length) * 100}%` }}
+                  >
+                    {q.label}
+                  </span>
+                ))}
+                {(dragFrom !== null || brushed !== null) && (() => {
+                  const a = dragFrom !== null ? Math.min(dragFrom, cursorDay) : brushed!.from;
+                  const b = dragFrom !== null ? Math.max(dragFrom, cursorDay) : brushed!.to;
+                  return (
+                    <span
+                      className="period-brush"
+                      style={{ left: `${(a / whole.bars.length) * 100}%`, width: `${((b - a + 1) / whole.bars.length) * 100}%` }}
+                    />
+                  );
+                })()}
+              </div>
+              <div aria-hidden="true" className="period-months">
+                {whole.months.map((m) => (
+                  <span key={m.month} style={{ left: `${(m.at / whole.bars.length) * 100}%` }}>
+                    {monthName(m.month)}
+                  </span>
+                ))}
+              </div>
+            </div>
+            )}
+            {fine !== null && (
+              <div className="fine">
+                <p className="fine-title">
+                  {brushed !== null
+                    ? t("window.fine.range", { from: whole.bars[brushed.from]!.date, to: whole.bars[brushed.to]!.date })
+                    : t("window.fine.whole")}
+                </p>
+                <div aria-hidden="true" className="fine-ticks">
+                  {fine.ticks.map((tk) => (
+                    <span key={tk.date} style={{ left: `${tk.left}%` }}>{tk.date.slice(5)}</span>
+                  ))}
+                </div>
+                <ol className="fine-track">
+                  {fine.pieces.map((pc, i) => (
+                    <li
+                      className="fine-piece"
+                      data-backwards={pc.backwards ? "" : undefined}
+                      data-kind={pc.kind}
+                      key={i}
+                      style={{ left: `${pc.left}%`, width: `${pc.width}%` }}
+                    >
+                      {pc.kind === "boot" && pc.width < NARROW_PIECE ? (
+                        /* Too narrow to be a target of its own (WCAG 2.5.8): a
+                           mouse can still click it, and the same boot is a
+                           full-size button in the list below. */
+                        <span
+                          aria-hidden="true"
+                          className="fine-boot"
+                          onClick={() => pickBoot(pc.bootId!, pc.firstSeq!)}
+                          title={t("app.rail.boot_range", { boot_id: pc.bootId!.slice(0, 8), first_seq: pc.firstSeq!, last_seq: pc.lastSeq! })}
+                        />
+                      ) : pc.kind === "boot" ? (
+                        <button
+                          aria-label={t("app.rail.boot_label", { boot_id: pc.bootId!.slice(0, 8), first_seq: pc.firstSeq!, last_seq: pc.lastSeq! })}
+                          className="fine-boot"
+                          onClick={() => pickBoot(pc.bootId!, pc.firstSeq!)}
+                          title={t("app.rail.boot_range", { boot_id: pc.bootId!.slice(0, 8), first_seq: pc.firstSeq!, last_seq: pc.lastSeq! })}
+                          type="button"
+                        >
+                          {pc.bootId!.slice(0, 8)}
+                        </button>
+                      ) : (
+                        <span className="sr-only">{pc.backwards ? t("app.rail.gap_backwards") : t("app.rail.gap")}</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                <p className="period-legend">{t("window.fine.legend")}</p>
+              </div>
+            )}
+            <div className="period-foot">
+              <p className="rail-watermark">{t("app.rail.watermark", { watermark: rail!.watermark })}</p>
+              {railRange !== null && (
+                <>
+                  <button className="choose-button" onClick={() => setTab("records")} type="button">
+                    {t("window.period.show_records")}
+                  </button>
+                  <button className="choose-button" onClick={clearFilters} type="button">
+                    {t("window.period.clear")}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
+        {tab === "time" && rail !== null && (
           <section className="rail" aria-labelledby="rail-title">
             <h2 className="rail-title" id="rail-title">{t("app.chronoscope")}</h2>
 
@@ -1244,7 +1706,7 @@ export default function App() {
             non-empty. Hiding the section on an empty list would make "this
             container has no boots" and "the request failed" look identical
             — the distinction useBrowse exists to keep. */}
-        {openedOf(chain) !== null && (
+        {tab === "time" && openedOf(chain) !== null && (
           <section className="browse" aria-labelledby="browse-title">
             <h2 className="browse-title" id="browse-title">{t("app.boots_and_spans")}</h2>
 
@@ -1327,7 +1789,7 @@ export default function App() {
         {/* E-03 — record health (F12): the record as an artefact, never
             its content. Every block names its time basis; nothing here is
             a finding and nothing draws a threshold. */}
-        {health.kind !== "unasked" && (
+        {tab === "health" && health.kind !== "unasked" && (
           <section className="health" aria-labelledby="health-title">
             <h2 className="health-title" id="health-title">{t("app.record_health")}</h2>
             <p className="health-note">{healthNote()}</p>
@@ -1458,7 +1920,7 @@ export default function App() {
             clickable and drive the same `select` the search bar and the
             origin card's jump already use — one selection mechanism,
             not a second. */}
-        {openedOf(chain) !== null && (
+        {tab === "records" && openedOf(chain) !== null && (
           <section className="records" aria-labelledby="records-title">
             <h2 className="records-title" id="records-title">{t("app.records.title")}</h2>
 
@@ -1567,6 +2029,7 @@ export default function App() {
           </section>
         )}
         </div>
+        {tab === "records" && (
         <aside className="workspace-detail" aria-label={t("app.selected_record")}>
         {/* The first slice of F9's inspector (C-06). Shown whenever a chain
             is open: looking up a record answers no question about the
@@ -1574,73 +2037,6 @@ export default function App() {
         {openedOf(chain) !== null && (
           <section className="record" aria-labelledby="record-title">
             <h2 className="record-title" id="record-title">{t("app.record.title")}</h2>
-
-            <form className="search-bar" onSubmit={runSearch}>
-              <label>
-                <span className="search-hint">{t("app.search.label")}</span>
-                <input
-                  onChange={(e) => setSearchField(e.target.value)}
-                  placeholder={verbatim('#1447  ·  @2026-08-06T22:41Z  ·  kind:INCIDENT_CANDIDATE "frame magic"')}
-                  ref={searchInput}
-                  type="text"
-                  value={searchField}
-                />
-              </label>
-              <button type="submit">{t("app.search.go")}</button>
-            </form>
-            {searchNote !== null && <p className="search-note" role="status">{searchNote}</p>}
-            {/* H6 / H10: the syntax on the screen, not in a reader's memory. */}
-            <details className="search-help">
-              <summary>{t("app.search_syntax_and_keys")}</summary>
-              <dl>
-                {searchHelp().map(([form, meaning]) => (
-                  <div key={form}>
-                    <dt>
-                      <code>{form}</code>
-                    </dt>
-                    <dd>{meaning}</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
-
-            <div className="search-quick">
-              <button disabled={visited.length === 0} onClick={back} type="button">
-                {visited.length === 0 ? t("app.nav.back") : t("app.nav.back_to", { seq: visited[visited.length - 1] })}
-              </button>
-              <button
-                disabled={firstSeq === null}
-                onClick={() => firstSeq !== null && select(firstSeq)}
-                type="button"
-              >{t("app.first_record")}</button>
-              <button
-                disabled={nextWarningSeq === null}
-                onClick={() => nextWarningSeq !== null && select(nextWarningSeq)}
-                type="button"
-              >{t("app.next_warning")}</button>
-              {/* Dimmed until an anchor answered a verification: before
-                  that there is no head to look for. */}
-              <button
-                disabled={anchoredHead === null}
-                onClick={jumpToAnchor}
-                title={anchoredHead === null ? t("app.verify_against_an_anchor_first") : undefined}
-                type="button"
-              >{t("app.anchor")}</button>
-            </div>
-
-            {/* C-09c. The jump's answer, in ochre — a Recorded statement
-                about the writer's clock — with every qualifier beneath it.
-                Not a footnote: a caution dropped here is the overclaim. */}
-            {jump !== null && (
-              <div className="jump-result">
-                <p className="jump-line">{jump.text}</p>
-                {jump.cautions.map((c) => (
-                  <p className="jump-caution" key={c}>
-                    {c}
-                  </p>
-                ))}
-              </div>
-            )}
 
             {record.kind === "failed" && (
               /* The sidecar's own sentence — a 404 here means this segment
@@ -2144,6 +2540,7 @@ export default function App() {
           </section>
         )}
         </aside>
+        )}
       </div>
 
       <div className="artifacts">
@@ -2152,7 +2549,7 @@ export default function App() {
             Its verdict is the package's derive_verdict, shown with the
             package's own sentence for it; the text is the package's own
             serialisation. Saving to a file is D-07. */}
-        {openedOf(chain) !== null && (
+        {tab === "evidence" && openedOf(chain) !== null && (
           <section className="report" aria-labelledby="report-title">
             <h2 className="report-title" id="report-title">{t("app.report")}</h2>
             <p className="report-attestation">{attestation()}</p>
@@ -2287,7 +2684,7 @@ export default function App() {
         {/* D-06 — the package's record export, streamed by the shell
             straight into the file the user chooses: it never passes through
             this page, which only names the session and the range. */}
-        {openedOf(chain) !== null && (
+        {tab === "evidence" && openedOf(chain) !== null && (
           <section className="export" aria-labelledby="export-title">
             <h2 className="export-title" id="export-title">{t("app.export")}</h2>
             <p className="export-note">{exportNote()}</p>
@@ -2479,7 +2876,7 @@ export default function App() {
         {/* E-05 — this desk's own record of the checks it ran. Not a
             PALA-1 chain and not about any one file (ADR-0003); what it
             shows and what it does not are said together, always. */}
-        {witness.kind !== "unasked" && (
+        {tab === "witness" && witness.kind !== "unasked" && (
           <section className="witness" aria-labelledby="witness-title">
             <h2 className="witness-title" id="witness-title">{t("app.witness_log")}</h2>
             {thisCheck !== null && (
@@ -2537,28 +2934,62 @@ export default function App() {
         )}
       </div>
 
-      <footer className="colophon">
-        <p className="footnote">{footnoteFor(probe, chain)}</p>
-        {/* For whoever runs the build, not for the audit: what is wired to
-            what. Folded away so it no longer stands between the reader and
-            the first thing they came to do. */}
-        <details className="status-details">
-          <summary>{t("app.what_is_wired")}</summary>
-        <section className="status" aria-labelledby="status-title">
-          <h2 className="status-title" id="status-title">{t("app.what_is_wired")}</h2>
-          <ul className="status-list">
-            {rows.map((r) => (
-              <li className="status-row" key={r.name}>
-                <span>{r.name}</span>
-                <span className="status-state" data-live={r.live}>
-                  {r.state}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        </details>
+      </div>
+      </div>
+
+      <footer className="statusbar">
+        <span className="statusbar-state" data-live={probe.kind === "ready" ? "" : undefined}>
+          {probe.kind === "ready" ? t("window.status.ready") : footnoteFor(probe, chain)}
+        </span>
+        <span className="statusbar-fill" />
+        {LOCALES.length > 1 && (
+          <label className="language-pick">
+            <span className="choose-hint">{t("language.label")}</span>
+            <select
+              onChange={(e) => setLocale(e.target.value === "" ? null : e.target.value)}
+              value={hasLocaleOverride() ? locale : ""}
+            >
+              <option value="">{t("language.system", { name: localeName(negotiate(systemLanguages())) })}</option>
+              {LOCALES.map((tag) => (
+                <option key={tag} lang={tag} value={tag}>
+                  {localeName(tag)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </footer>
-    </main>
+    </div>
+  );
+}
+
+/** A boot narrower than this share of the fine strip is not a button. */
+const NARROW_PIECE = 3;
+
+/** Past this many boots the Overview strip stops labelling each one. */
+const BANDS_LABELLED_UP_TO = 8;
+
+type Tab = "overview" | "records" | "safety" | "time" | "health" | "evidence" | "witness";
+
+/** Help → About: the masthead's words and what is wired, out of the way. */
+function About({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="about-backdrop" onClick={onClose}>
+      <div aria-label={t("window.menu.about")} aria-modal="true" className="about" onClick={(e) => e.stopPropagation()} role="dialog">
+        {children}
+        <button className="choose-button" onClick={onClose} ref={closeButton} type="button">
+          {t("app.close")}
+        </button>
+      </div>
+    </div>
   );
 }
